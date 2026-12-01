@@ -1,22 +1,23 @@
 import { useEffect, useState } from "react";
-import { Link, Navigate, useNavigate } from "react-router-dom";
+import { Navigate, useNavigate } from "react-router-dom";
 import { authFetch, logout } from "../auth/auth.js";
+import AdminDashboard from "./AdminDashboard.jsx";
+import BorrowerDashboard from "./BorrowerDashboard.jsx";
+import LenderDashboard from "./LenderDashboard.jsx";
+import { PlatformProvider } from "./platformStore.jsx";
 import "./Portal.css";
+import "./Dashboard.css";
 
-const PORTAL_CONTENT = {
-    lender: {
-        title: "Lender portal",
-        description: "Your space to share items and manage lending activity.",
-    },
-    borrower: {
-        title: "Borrower portal",
-        description: "Your space to discover shared items and manage borrowing activity.",
-    },
+const DESTINATIONS = {
+    lender: "/lender-portal",
+    borrower: "/borrower-portal",
+    admin: "/admin-portal",
 };
 
 function Portal({ role }) {
     const navigate = useNavigate();
     const [user, setUser] = useState(null);
+    const [failed, setFailed] = useState(false);
 
     useEffect(() => {
         authFetch("/api/auth/me/")
@@ -25,40 +26,40 @@ function Portal({ role }) {
                 return response.json();
             })
             .then(setUser)
-            .catch(() => {
-                navigate("/login");
-            });
-    }, [navigate]);
+            .catch(() => setFailed(true));
+    }, []);
 
     if (!localStorage.getItem("accessToken") || localStorage.getItem("userRole") !== role) {
         return <Navigate to="/login" replace />;
     }
 
-    const content = PORTAL_CONTENT[role];
+    if (failed) {
+        return <Navigate to="/login" replace />;
+    }
+
+    if (!user) {
+        return <main className="portal-page"><p className="portal-loading">Loading your dashboard…</p></main>;
+    }
+
+    if (user.role !== role) {
+        return <Navigate to={DESTINATIONS[user.role] || "/login"} replace />;
+    }
 
     async function handleLogout() {
         await logout();
         navigate("/login");
     }
 
+    const Dashboard = {
+        lender: LenderDashboard,
+        borrower: BorrowerDashboard,
+        admin: AdminDashboard,
+    }[role];
+
     return (
-        <main className="portal-page">
-            <header className="portal-header">
-                <Link to="/" className="auth-logo">
-                    <span className="logo-mark" aria-hidden="true">L</span>
-                    Lendora
-                </Link>
-                <button className="portal-logout" type="button" onClick={handleLogout}>
-                    Log out
-                </button>
-            </header>
-            <section className="portal-content">
-                <p className="auth-eyebrow">Welcome to Lendora</p>
-                <h1>{content.title}</h1>
-                <p>{content.description}</p>
-                {user && <p>Signed in as {user.email}</p>}
-            </section>
-        </main>
+        <PlatformProvider>
+            <Dashboard user={user} onLogout={handleLogout} />
+        </PlatformProvider>
     );
 }
 

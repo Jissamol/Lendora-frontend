@@ -1,0 +1,90 @@
+import { Link } from "react-router-dom";
+import { LogOut } from "lucide-react";
+
+const ROLE_LABELS = {
+    lender: "Lender",
+    borrower: "Borrower",
+    admin: "Admin",
+};
+
+export function StatusPill({ status }) {
+    const labels = {
+        pending: "Pending",
+        approved: "Approved",
+        rejected: "Declined",
+        returning: "Return started",
+        returned: "Returned",
+        active: "Active",
+        hidden: "Hidden",
+        suspended: "Suspended",
+        open: "Open",
+        reviewed: "Reviewed",
+        resolved: "Resolved",
+    };
+
+    return <span className={`status-pill status-${status}`}>{labels[status] || status}</span>;
+}
+
+export function EmptyState({ title, detail }) {
+    return (
+        <div className="empty-state">
+            <strong>{title}</strong>
+            <p>{detail}</p>
+        </div>
+    );
+}
+
+function DashboardLayout({ user, items, section, onSection, onLogout, children }) {
+    const current = items.find((item) => item.id === section) || items[0];
+
+    return (
+        <div className="dashboard">
+            <aside className="dashboard-sidebar">
+                <Link to="/" className="logo">
+                    <span className="logo-mark" aria-hidden="true">L</span>
+                    Lendora
+                </Link>
+                <p className="dashboard-role">{ROLE_LABELS[user.role] || "Member"}</p>
+                <nav className="dashboard-nav" aria-label="Dashboard">
+                    {items.map((item) => {
+                        const Icon = item.icon;
+                        return (
+                            <button
+                                key={item.id}
+                                type="button"
+                                className={item.id === current.id ? "nav-item active" : "nav-item"}
+                                onClick={() => onSection(item.id)}
+                            >
+                                <Icon size={18} aria-hidden="true" />
+                                {item.label}
+                            </button>
+                        );
+                    })}
+                </nav>
+            </aside>
+
+            <div className="dashboard-main">
+                <header className="dashboard-topbar">
+                    <div>
+                        <p className="auth-eyebrow">{ROLE_LABELS[user.role]} dashboard</p>
+                        <h1>{current.title}</h1>
+                        <p className="dashboard-intro">{current.detail}</p>
+                    </div>
+                    <div className="dashboard-user">
+                        <div>
+                            <strong>{user.name || user.email}</strong>
+                            <span>{user.email}</span>
+                        </div>
+                        <button className="portal-logout" type="button" onClick={onLogout}>
+                            <LogOut size={16} aria-hidden="true" />
+                            Log out
+                        </button>
+                    </div>
+                </header>
+                <div className="dashboard-body">{children}</div>
+            </div>
+        </div>
+    );
+}
+
+export default DashboardLayout;
