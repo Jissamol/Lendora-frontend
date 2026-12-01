@@ -14,6 +14,7 @@ function App() {
         <Route path="/register" element={<Signup />} />
         <Route path="/lender-portal" element={<Portal role="lender" />} />
         <Route path="/borrower-portal" element={<Portal role="borrower" />} />
+        <Route path="/admin-portal" element={<Portal role="admin" />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

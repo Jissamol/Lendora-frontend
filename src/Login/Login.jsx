@@ -32,7 +32,12 @@ function Login() {
             localStorage.setItem("accessToken", data.access_token);
             localStorage.setItem("refreshToken", data.refresh_token);
             localStorage.setItem("userRole", data.role);
-            navigate(data.role === "lender" ? "/lender-portal" : "/borrower-portal");
+            const destinations = {
+                lender: "/lender-portal",
+                borrower: "/borrower-portal",
+                admin: "/admin-portal",
+            };
+            navigate(destinations[data.role] || "/borrower-portal");
         } catch (requestError) {
             setError(requestError instanceof Error ? requestError.message : "Unable to log in. Please try again.");
         } finally {
@@ -86,7 +91,7 @@ function Login() {
                     Don&apos;t have an account? <Link to="/signup">Create an account</Link>
                 </p>
                 <p className="auth-admin-link">
-                    Administrator? <a href={`${API_URL}/admin/`}>Sign in to the admin portal</a>
+                    Administrators sign in here and open the admin dashboard.
                 </p>
             </section>
         </main>
