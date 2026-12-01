@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { LogOut } from "lucide-react";
+import { Compass, LogOut, PackagePlus, Tags } from "lucide-react";
 
 const ROLE_LABELS = {
     lender: "Lender",
@@ -60,6 +60,26 @@ function DashboardLayout({ user, items, section, onSection, onLogout, children }
                             </button>
                         );
                     })}
+                    <Link className="nav-item" to="/resources">
+                        <Compass size={18} aria-hidden="true" />
+                        Browse resources
+                    </Link>
+                    <Link className="nav-item" to="/my-resources">
+                        <PackagePlus size={18} aria-hidden="true" />
+                        My resources
+                    </Link>
+                    {user.role === "admin" && (
+                        <>
+                            <Link className="nav-item" to="/admin/resources">
+                                <PackagePlus size={18} aria-hidden="true" />
+                                Manage resources
+                            </Link>
+                            <Link className="nav-item" to="/manage-categories">
+                                <Tags size={18} aria-hidden="true" />
+                                Categories
+                            </Link>
+                        </>
+                    )}
                 </nav>
             </aside>
 

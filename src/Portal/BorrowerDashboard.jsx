@@ -1,14 +1,15 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Compass, RotateCcw, ClipboardList } from "lucide-react";
+import { Link } from "react-router-dom";
 import DashboardLayout, { EmptyState, StatusPill } from "./DashboardLayout.jsx";
-import { categoryName, formatWhen, usePlatform } from "./platformStore.jsx";
+import { formatWhen, usePlatform } from "./platformStore.jsx";
 
 const NAV = [
     {
         id: "discover",
         label: "Discover",
         title: "Discover resources",
-        detail: "Browse what neighbors are sharing and request the items you need.",
+        detail: "Browse real listings shared by neighbors in your community.",
         icon: Compass,
     },
     {
@@ -30,30 +31,7 @@ const NAV = [
 function BorrowerDashboard({ user, onLogout }) {
     const platform = usePlatform();
     const [section, setSection] = useState("discover");
-    const [query, setQuery] = useState("");
-    const [categoryId, setCategoryId] = useState("all");
-    const [notes, setNotes] = useState({});
     const myRequests = platform.requests.filter((request) => request.borrowerEmail === user.email);
-    const suspended = platform.users.some((person) => person.email === user.email && person.status === "suspended");
-
-    const visibleListings = useMemo(() => {
-        const term = query.trim().toLowerCase();
-        return platform.listings.filter((listing) => {
-            if (listing.status !== "active") return false;
-            if (categoryId !== "all" && listing.categoryId !== categoryId) return false;
-            if (!term) return true;
-            return [listing.title, listing.description, listing.location, listing.ownerName]
-                .join(" ")
-                .toLowerCase()
-                .includes(term);
-        });
-    }, [platform.listings, query, categoryId]);
-
-    function openRequest(listingId) {
-        return myRequests.find((request) => (
-            request.listingId === listingId && !["rejected", "returned"].includes(request.status)
-        ));
-    }
 
     function listingTitle(listingId) {
         return platform.listings.find((listing) => listing.id === listingId)?.title || "Item";
@@ -71,13 +49,14 @@ function BorrowerDashboard({ user, onLogout }) {
             onLogout={onLogout}
         >
             {section === "discover" && (
-                <>
-                    <div className="stat-grid">
-                        <button type="button" className="stat-card" onClick={() => setSection("discover")}>
-                            <span>Available</span>
-                            <strong>{platform.listings.filter((listing) => listing.status === "active").length}</strong>
-                            <small>Resources you can browse</small>
-                        </button>
+                <section className="panel">
+                    <h2>Explore community resources</h2>
+                    <p className="dashboard-intro">
+                        Search real listings, filter by category and availability, and view item details.
+                        Borrow requests will be enabled when that feature is available.
+                    </p>
+                    <Link className="primary-action" to="/resources">Browse available resources</Link>
+                    <div className="stat-grid dashboard-resource-stats">
                         <button type="button" className="stat-card" onClick={() => setSection("requests")}>
                             <span>Open requests</span>
                             <strong>{pendingCount}</strong>
@@ -89,83 +68,7 @@ function BorrowerDashboard({ user, onLogout }) {
                             <small>Approved loans in your care</small>
                         </button>
                     </div>
-                    <div className="filters">
-                        <input
-                            type="search"
-                            placeholder="Search title, place, or owner"
-                            value={query}
-                            onChange={(event) => setQuery(event.target.value)}
-                            aria-label="Search resources"
-                        />
-                        <div className="filter-chips" role="group" aria-label="Categories">
-                            <button
-                                type="button"
-                                className={categoryId === "all" ? "chip active" : "chip"}
-                                onClick={() => setCategoryId("all")}
-                            >
-                                All
-                            </button>
-                            {platform.categories.map((category) => (
-                                <button
-                                    key={category.id}
-                                    type="button"
-                                    className={categoryId === category.id ? "chip active" : "chip"}
-                                    onClick={() => setCategoryId(category.id)}
-                                >
-                                    {category.name}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-                    {suspended && (
-                        <p className="banner" role="status">Your account is suspended, so new requests are paused.</p>
-                    )}
-                    {visibleListings.length === 0 ? (
-                        <EmptyState title="No matching resources" detail="Try another category or a shorter search." />
-                    ) : (
-                        <div className="resource-grid">
-                            {visibleListings.map((listing) => {
-                                const current = openRequest(listing.id);
-                                const ownListing = listing.ownerEmail === user.email;
-                                return (
-                                    <article key={listing.id} className="resource-card">
-                                        <p className="resource-kicker">{categoryName(platform.categories, listing.categoryId)}</p>
-                                        <h2>{listing.title}</h2>
-                                        <p>{listing.description}</p>
-                                        <p className="resource-meta">{listing.location} · {listing.condition} · {listing.ownerName}</p>
-                                        {ownListing ? (
-                                            <p className="record-note">This is one of your listings.</p>
-                                        ) : current ? (
-                                            <StatusPill status={current.status} />
-                                        ) : (
-                                            <form
-                                                className="request-form"
-                                                onSubmit={(event) => {
-                                                    event.preventDefault();
-                                                    platform.requestBorrow(user, listing.id, notes[listing.id] || "");
-                                                    setNotes((currentNotes) => ({ ...currentNotes, [listing.id]: "" }));
-                                                    setSection("requests");
-                                                }}
-                                            >
-                                                <label className="sr-only" htmlFor={`note-${listing.id}`}>Note to the lender</label>
-                                                <input
-                                                    id={`note-${listing.id}`}
-                                                    placeholder="Add a short note"
-                                                    value={notes[listing.id] || ""}
-                                                    onChange={(event) => setNotes({ ...notes, [listing.id]: event.target.value })}
-                                                    disabled={suspended}
-                                                />
-                                                <button className="primary-action" type="submit" disabled={suspended}>
-                                                    Request to borrow
-                                                </button>
-                                            </form>
-                                        )}
-                                    </article>
-                                );
-                            })}
-                        </div>
-                    )}
-                </>
+                </section>
             )}
 
             {section === "requests" && (

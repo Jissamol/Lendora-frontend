@@ -1,16 +1,22 @@
-# React + Vite
+# Lendora frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Install dependencies and run the React application:
 
-Currently, two official plugins are available:
+```powershell
+npm install
+npm run dev
+```
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+The resource management pages use the Django API at `http://localhost:8000` by default. Set `VITE_API_URL` in a local frontend `.env` file when the backend runs at another origin. The shared Axios client attaches the existing access token, refreshes expired sessions, and sends image uploads as multipart form data.
 
-## React Compiler
+Resource routes:
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- `/resources` — search and filter community resources
+- `/resources/:id` — resource details and image gallery
+- `/resources/new` — create a resource
+- `/resources/:id/edit` — edit a resource and its images
+- `/my-resources` — manage your listings
+- `/admin/resources` — administer all listings
+- `/manage-categories` — administer resource categories
 
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+Run `npm run build` and `npm run lint` to validate the frontend.

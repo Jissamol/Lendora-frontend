@@ -1,7 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Activity, Flag, LayoutDashboard, Package, Scale, Tags, Users } from "lucide-react";
+import { Link } from "react-router-dom";
 import DashboardLayout, { EmptyState, StatusPill } from "./DashboardLayout.jsx";
-import { categoryName, formatWhen, usePlatform } from "./platformStore.jsx";
+import { formatWhen, usePlatform } from "./platformStore.jsx";
+import api from "../auth/api.js";
 
 const NAV = [
     {
@@ -58,9 +60,27 @@ const NAV = [
 function AdminDashboard({ user, onLogout }) {
     const platform = usePlatform();
     const [section, setSection] = useState("overview");
-    const [categoryNameInput, setCategoryNameInput] = useState("");
+    const [resourceCount, setResourceCount] = useState(null);
+    const [resourceError, setResourceError] = useState("");
     const openReports = platform.reports.filter((report) => report.status === "open").length;
     const openDisputes = platform.disputes.filter((dispute) => dispute.status === "open").length;
+
+    useEffect(() => {
+        let active = true;
+        api.get("/api/resources/")
+            .then(({ data }) => {
+                if (active) setResourceCount(data.count);
+            })
+            .catch((error) => {
+                if (active) {
+                    setResourceCount(null);
+                    setResourceError(error.response?.data?.detail || "Unable to load resource totals.");
+                }
+            });
+        return () => {
+            active = false;
+        };
+    }, []);
 
     return (
         <DashboardLayout
@@ -72,6 +92,7 @@ function AdminDashboard({ user, onLogout }) {
         >
             {section === "overview" && (
                 <>
+                    {resourceError && <p className="banner" role="alert">{resourceError}</p>}
                     <div className="stat-grid">
                         <button type="button" className="stat-card" onClick={() => setSection("users")}>
                             <span>Users</span>
@@ -80,8 +101,8 @@ function AdminDashboard({ user, onLogout }) {
                         </button>
                         <button type="button" className="stat-card" onClick={() => setSection("listings")}>
                             <span>Listings</span>
-                            <strong>{platform.listings.length}</strong>
-                            <small>{platform.listings.filter((listing) => listing.status === "active").length} visible</small>
+                            <strong>{resourceCount ?? "…"}</strong>
+                            <small>Manage community resources</small>
                         </button>
                         <button type="button" className="stat-card" onClick={() => setSection("reports")}>
                             <span>Open reports</span>
@@ -136,75 +157,18 @@ function AdminDashboard({ user, onLogout }) {
 
             {section === "listings" && (
                 <section className="panel">
-                    {platform.listings.length === 0 ? (
-                        <EmptyState title="No listings" detail="Listings published by lenders will show up here." />
-                    ) : (
-                        <ul className="record-list">
-                            {platform.listings.map((listing) => (
-                                <li key={listing.id}>
-                                    <div>
-                                        <strong>{listing.title}</strong>
-                                        <p>
-                                            {categoryName(platform.categories, listing.categoryId)} · {listing.location} · {listing.ownerName}
-                                        </p>
-                                    </div>
-                                    <div className="row-actions">
-                                        <StatusPill status={listing.status} />
-                                        <button
-                                            type="button"
-                                            className="secondary-action"
-                                            onClick={() => platform.setListingStatus(
-                                                listing.id,
-                                                listing.status === "active" ? "hidden" : "active",
-                                            )}
-                                        >
-                                            {listing.status === "active" ? "Hide" : "Show"}
-                                        </button>
-                                    </div>
-                                </li>
-                            ))}
-                        </ul>
-                    )}
+                    <h2>Community resources</h2>
+                    <p className="dashboard-intro">Review, update availability, or remove listings from the live resource database.</p>
+                    <Link className="primary-action" to="/admin/resources">Manage all resources</Link>
                 </section>
             )}
 
             {section === "categories" && (
-                <div className="split-layout">
-                    <form
-                        className="panel listing-form"
-                        onSubmit={(event) => {
-                            event.preventDefault();
-                            platform.addCategory(categoryNameInput);
-                            setCategoryNameInput("");
-                        }}
-                    >
-                        <h2>Add a category</h2>
-                        <label htmlFor="category-name">Name</label>
-                        <input
-                            id="category-name"
-                            required
-                            value={categoryNameInput}
-                            onChange={(event) => setCategoryNameInput(event.target.value)}
-                        />
-                        <button className="auth-submit" type="submit">Add category</button>
-                    </form>
-                    <section className="panel">
-                        <h2>Current categories</h2>
-                        <ul className="record-list">
-                            {platform.categories.map((category) => {
-                                const count = platform.listings.filter((listing) => listing.categoryId === category.id).length;
-                                return (
-                                    <li key={category.id}>
-                                        <div>
-                                            <strong>{category.name}</strong>
-                                            <p>{count} {count === 1 ? "listing" : "listings"}</p>
-                                        </div>
-                                    </li>
-                                );
-                            })}
-                        </ul>
-                    </section>
-                </div>
+                <section className="panel">
+                    <h2>Resource categories</h2>
+                    <p className="dashboard-intro">Create, edit, or remove categories used by community resource listings.</p>
+                    <Link className="primary-action" to="/manage-categories">Manage categories</Link>
+                </section>
             )}
 
             {section === "reports" && (

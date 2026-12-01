@@ -1,7 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ClipboardCheck, LayoutDashboard, PackagePlus, RotateCcw } from "lucide-react";
+import { Link } from "react-router-dom";
 import DashboardLayout, { EmptyState, StatusPill } from "./DashboardLayout.jsx";
-import { categoryName, formatWhen, usePlatform } from "./platformStore.jsx";
+import { formatWhen, usePlatform } from "./platformStore.jsx";
+import api from "../auth/api.js";
 
 const NAV = [
     {
@@ -34,18 +36,11 @@ const NAV = [
     },
 ];
 
-const EMPTY_FORM = {
-    title: "",
-    categoryId: "tools",
-    condition: "Good",
-    location: "",
-    description: "",
-};
-
 function LenderDashboard({ user, onLogout }) {
     const platform = usePlatform();
     const [section, setSection] = useState("overview");
-    const [form, setForm] = useState(EMPTY_FORM);
+    const [resourceCount, setResourceCount] = useState(null);
+    const [resourceError, setResourceError] = useState("");
     const listings = platform.listings.filter((listing) => listing.ownerEmail === user.email);
     const listingIds = new Set(listings.map((listing) => listing.id));
     const requests = platform.requests.filter((request) => listingIds.has(request.listingId));
@@ -57,12 +52,19 @@ function LenderDashboard({ user, onLogout }) {
         return platform.listings.find((listing) => listing.id === listingId)?.title || "Item";
     }
 
-    function handleAddListing(event) {
-        event.preventDefault();
-        platform.addListing(user, form);
-        setForm({ ...EMPTY_FORM, categoryId: platform.categories[0]?.id || "tools" });
-        setSection("listings");
-    }
+    useEffect(() => {
+        let active = true;
+        api.get("/api/resources/my-resources/")
+            .then(({ data }) => {
+                if (active) setResourceCount(data.count);
+            })
+            .catch((error) => {
+                if (active) setResourceError(error.response?.data?.detail || "Unable to load your resources.");
+            });
+        return () => {
+            active = false;
+        };
+    }, []);
 
     return (
         <DashboardLayout
@@ -77,8 +79,8 @@ function LenderDashboard({ user, onLogout }) {
                     <div className="stat-grid">
                         <button type="button" className="stat-card" onClick={() => setSection("listings")}>
                             <span>Listings</span>
-                            <strong>{listings.length}</strong>
-                            <small>{listings.filter((listing) => listing.status === "active").length} visible</small>
+                            <strong>{resourceCount ?? "…"}</strong>
+                            <small>Manage your resources</small>
                         </button>
                         <button type="button" className="stat-card" onClick={() => setSection("requests")}>
                             <span>Waiting on you</span>
@@ -114,84 +116,15 @@ function LenderDashboard({ user, onLogout }) {
             )}
 
             {section === "listings" && (
-                <div className="split-layout">
-                    <form className="panel listing-form" onSubmit={handleAddListing}>
-                        <h2>Add a resource</h2>
-                        <label htmlFor="listing-title">Title</label>
-                        <input
-                            id="listing-title"
-                            required
-                            value={form.title}
-                            onChange={(event) => setForm({ ...form, title: event.target.value })}
-                        />
-                        <label htmlFor="listing-category">Category</label>
-                        <select
-                            id="listing-category"
-                            value={form.categoryId}
-                            onChange={(event) => setForm({ ...form, categoryId: event.target.value })}
-                        >
-                            {platform.categories.map((category) => (
-                                <option key={category.id} value={category.id}>{category.name}</option>
-                            ))}
-                        </select>
-                        <label htmlFor="listing-condition">Condition</label>
-                        <select
-                            id="listing-condition"
-                            value={form.condition}
-                            onChange={(event) => setForm({ ...form, condition: event.target.value })}
-                        >
-                            <option>Like new</option>
-                            <option>Good</option>
-                            <option>Fair</option>
-                        </select>
-                        <label htmlFor="listing-location">Pickup area</label>
-                        <input
-                            id="listing-location"
-                            required
-                            value={form.location}
-                            onChange={(event) => setForm({ ...form, location: event.target.value })}
-                        />
-                        <label htmlFor="listing-description">Description</label>
-                        <textarea
-                            id="listing-description"
-                            required
-                            rows={4}
-                            value={form.description}
-                            onChange={(event) => setForm({ ...form, description: event.target.value })}
-                        />
-                        <button className="auth-submit" type="submit">Publish listing</button>
-                    </form>
-                    <section className="panel">
-                        <h2>Manage listings</h2>
-                        {listings.length === 0 ? (
-                            <EmptyState title="Nothing listed yet" detail="Publish a resource and neighbors can request it." />
-                        ) : (
-                            <ul className="record-list">
-                                {listings.map((listing) => (
-                                    <li key={listing.id}>
-                                        <div>
-                                            <strong>{listing.title}</strong>
-                                            <p>{categoryName(platform.categories, listing.categoryId)} · {listing.location} · {listing.condition}</p>
-                                        </div>
-                                        <div className="row-actions">
-                                            <StatusPill status={listing.status} />
-                                            <button
-                                                type="button"
-                                                className="secondary-action"
-                                                onClick={() => platform.setListingStatus(
-                                                    listing.id,
-                                                    listing.status === "active" ? "hidden" : "active",
-                                                )}
-                                            >
-                                                {listing.status === "active" ? "Hide" : "Show"}
-                                            </button>
-                                        </div>
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
-                    </section>
-                </div>
+                <section className="panel lender-resource-entry">
+                    <h2>Manage your resources</h2>
+                    <p>Add listings, edit resource details and photos, or update availability.</p>
+                    {resourceError && <p className="banner" role="alert">{resourceError}</p>}
+                    <div className="row-actions">
+                        <Link className="primary-action" to="/resources/new">Add a resource</Link>
+                        <Link className="secondary-action" to="/my-resources">View my resources</Link>
+                    </div>
+                </section>
             )}
 
             {section === "requests" && (

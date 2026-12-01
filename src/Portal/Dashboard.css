@@ -127,6 +127,10 @@
     margin-bottom: 18px;
 }
 
+.dashboard-resource-stats {
+    margin-top: 20px;
+}
+
 .stat-card {
     padding: 18px;
     border: 1px solid #e3ebe2;

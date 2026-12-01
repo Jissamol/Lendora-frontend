@@ -3,6 +3,15 @@ import Home from './Home/Home.jsx'
 import Login from './Login/Login.jsx'
 import Portal from './Portal/Portal.jsx'
 import Signup from './Login/Signup.jsx'
+import {
+  AdminResources,
+  CategoryManager,
+  MyResources,
+  RequireResourceAuth,
+  ResourceBrowser,
+  ResourceDetails,
+  ResourceEditor,
+} from './Resources/Resources.jsx'
 
 function App() {
   return (
@@ -12,6 +21,13 @@ function App() {
         <Route path="/login" element={<Login />} />
         <Route path="/signup" element={<Signup />} />
         <Route path="/register" element={<Signup />} />
+        <Route path="/resources" element={<ResourceBrowser />} />
+        <Route path="/resources/new" element={<RequireResourceAuth><ResourceEditor /></RequireResourceAuth>} />
+        <Route path="/resources/:id" element={<ResourceDetails />} />
+        <Route path="/resources/:id/edit" element={<RequireResourceAuth><ResourceEditor /></RequireResourceAuth>} />
+        <Route path="/my-resources" element={<RequireResourceAuth><MyResources /></RequireResourceAuth>} />
+        <Route path="/admin/resources" element={<RequireResourceAuth admin><AdminResources /></RequireResourceAuth>} />
+        <Route path="/manage-categories" element={<RequireResourceAuth admin><CategoryManager /></RequireResourceAuth>} />
         <Route path="/lender-portal" element={<Portal role="lender" />} />
         <Route path="/borrower-portal" element={<Portal role="borrower" />} />
         <Route path="/admin-portal" element={<Portal role="admin" />} />
