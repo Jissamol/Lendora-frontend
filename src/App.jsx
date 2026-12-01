@@ -7,6 +7,7 @@ import {
   AdminResources,
   CategoryManager,
   MyResources,
+  ResourceFavorites,
   RequireResourceAuth,
   ResourceBrowser,
   ResourceDetails,
@@ -22,6 +23,7 @@ function App() {
         <Route path="/signup" element={<Signup />} />
         <Route path="/register" element={<Signup />} />
         <Route path="/resources" element={<ResourceBrowser />} />
+        <Route path="/favorites" element={<RequireResourceAuth><ResourceFavorites /></RequireResourceAuth>} />
         <Route path="/resources/new" element={<RequireResourceAuth><ResourceEditor /></RequireResourceAuth>} />
         <Route path="/resources/:id" element={<ResourceDetails />} />
         <Route path="/resources/:id/edit" element={<RequireResourceAuth><ResourceEditor /></RequireResourceAuth>} />

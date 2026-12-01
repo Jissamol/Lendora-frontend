@@ -13,10 +13,13 @@ Resource routes:
 
 - `/resources` — search and filter community resources
 - `/resources/:id` — resource details and image gallery
+- `/favorites` — view and remove saved resources
 - `/resources/new` — create a resource
 - `/resources/:id/edit` — edit a resource and its images
 - `/my-resources` — manage your listings
 - `/admin/resources` — administer all listings
 - `/manage-categories` — administer resource categories
+
+Discovery filters include category, condition, availability, approximate area, and sorting. Browser geolocation is optional; when granted, it is used in memory to request approximate distance sorting/filtering and is not written to the URL. Add only neighborhood-center coordinates to resource listings; precise coordinates are never returned to other users.
 
 Run `npm run build` and `npm run lint` to validate the frontend.

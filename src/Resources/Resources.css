@@ -164,6 +164,7 @@
 }
 
 .resource-filters select,
+.resource-filters input,
 .resource-search input,
 .resource-field input,
 .resource-field select,
@@ -205,6 +206,28 @@
 
 .resource-search .resource-button {
     flex-shrink: 0;
+}
+
+.resource-location-button {
+    align-self: end;
+}
+
+.resource-coordinate-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    padding: 14px;
+    border: 1px solid #e3ebe2;
+    border-radius: 12px;
+    background: #f8fbf7;
+}
+
+.resource-coordinate-fields p {
+    grid-column: 1 / -1;
+    margin: 0;
+    color: #64746a;
+    font-size: 12px;
+    line-height: 1.5;
 }
 
 .resource-grid {
@@ -334,6 +357,12 @@
     font-size: 12px;
 }
 
+.resource-lender {
+    margin: 8px 0 0;
+    color: #53665b;
+    font-size: 12px;
+}
+
 .resource-added {
     margin: 10px 0 0;
     color: #7b8980;
@@ -343,9 +372,15 @@
 .resource-card-actions {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 8px;
     margin-top: auto;
     padding-top: 14px;
+}
+
+.resource-card-actions > .resource-button {
+    padding: 8px 10px;
+    font-size: 12px;
 }
 
 .resource-status-control {
@@ -380,6 +415,31 @@
 
 .resource-icon-button:hover {
     background: #fff6f5;
+}
+
+.resource-icon-button.favorite {
+    border-color: #d5dfd6;
+    color: #617468;
+}
+
+.resource-icon-button.favorite.active,
+.resource-button.favorite-active {
+    border-color: #c76464;
+    color: #a83e4c;
+}
+
+.resource-icon-button.favorite.active {
+    background: #fff1f1;
+}
+
+.resource-detail-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 9px;
+}
+
+.resource-detail-layout > .resource-notice {
+    grid-column: 1 / -1;
 }
 
 .resource-pagination {
@@ -843,12 +903,18 @@
     }
 
     .resource-form-grid,
-    .resource-duration {
+    .resource-duration,
+    .resource-coordinate-fields {
         grid-template-columns: 1fr;
     }
 
     .resource-field.full,
-    .resource-duration.full {
+    .resource-duration.full,
+    .resource-coordinate-fields.full {
+        grid-column: auto;
+    }
+
+    .resource-coordinate-fields p {
         grid-column: auto;
     }
 

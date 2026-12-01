@@ -1,6 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight, ImagePlus, PackagePlus, Search, Trash2 } from "lucide-react";
+import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import {
+    ArrowLeft,
+    ArrowRight,
+    Heart,
+    ImagePlus,
+    LocateFixed,
+    PackagePlus,
+    Search,
+    Trash2,
+} from "lucide-react";
 import api, { API_URL } from "../auth/api.js";
 import "./Resources.css";
 
@@ -22,6 +31,7 @@ const DASHBOARD_PATHS = {
     borrower: "/borrower-portal",
     admin: "/admin-portal",
 };
+let discoveryOrigin = null;
 
 function getErrorMessage(error) {
     const data = error.response?.data;
@@ -58,6 +68,7 @@ function useCategories(refresh = 0) {
 }
 
 function ResourceShell({ title, eyebrow, description, children, action }) {
+    const role = localStorage.getItem("userRole");
     const dashboard = DASHBOARD_PATHS[role] || "/";
     return (
         <main className="resource-page">
@@ -69,6 +80,7 @@ function ResourceShell({ title, eyebrow, description, children, action }) {
                 <nav aria-label="Resource navigation">
                     <Link to="/resources">Browse resources</Link>
                     {localStorage.getItem("accessToken") && <Link to="/my-resources">My resources</Link>}
+                    {localStorage.getItem("accessToken") && <Link to="/favorites">Favorites</Link>}
                     {role === "admin" && <Link to="/manage-categories">Categories</Link>}
                     <Link className="resource-back-link" to={dashboard}>
                         <ArrowLeft size={16} aria-hidden="true" />
@@ -104,7 +116,7 @@ function ResourceImage({ image, title, className = "" }) {
     return <img className={`resource-image ${className}`} src={src} alt={title} />;
 }
 
-function ResourceCard({ resource, manage = false, onDelete, onAvailability }) {
+function ResourceCard({ resource, manage = false, onDelete, onAvailability, onToggleFavorite }) {
     const image = resource.images?.[0]?.image;
     return (
         <article className="resource-tile">
@@ -122,13 +134,28 @@ function ResourceCard({ resource, manage = false, onDelete, onAvailability }) {
                 <p className="resource-tile-description">{resource.description}</p>
                 <div className="resource-tile-meta">
                     <span>{CONDITION_LABELS[resource.condition] || resource.condition}</span>
-                    <span>{resource.location}</span>
+                    <span>Near {resource.location}</span>
+                    {resource.distance_km != null && <span>{resource.distance_km} km away</span>}
                 </div>
+                <p className="resource-lender">Shared by {resource.owner?.name || "Lendora member"}</p>
                 <p className="resource-added">
                     Added {new Date(resource.created_at).toLocaleDateString()}
                 </p>
-                {manage && (
-                    <div className="resource-card-actions">
+                <div className="resource-card-actions">
+                    <Link className="resource-button secondary" to={`/resources/${resource.id}`}>View details</Link>
+                    {onToggleFavorite && (
+                        <button
+                            className={`resource-icon-button favorite${resource.is_favorite ? " active" : ""}`}
+                            type="button"
+                            onClick={() => onToggleFavorite(resource)}
+                            aria-label={resource.is_favorite ? `Remove ${resource.title} from favorites` : `Save ${resource.title} to favorites`}
+                            aria-pressed={Boolean(resource.is_favorite)}
+                        >
+                            <Heart size={18} fill={resource.is_favorite ? "currentColor" : "none"} aria-hidden="true" />
+                        </button>
+                    )}
+                    {manage && (
+                        <>
                         <Link className="resource-button secondary" to={`/resources/${resource.id}/edit`}>Edit</Link>
                         <label className="resource-status-control">
                             <span className="sr-only">Availability</span>
@@ -150,8 +177,9 @@ function ResourceCard({ resource, manage = false, onDelete, onAvailability }) {
                         >
                             <Trash2 size={17} aria-hidden="true" />
                         </button>
-                    </div>
-                )}
+                        </>
+                    )}
+                </div>
             </div>
         </article>
     );
@@ -174,23 +202,41 @@ function Pagination({ page, pages, onChange }) {
 
 export function ResourceBrowser() {
     const { categories, error: categoryError } = useCategories();
+    const [searchParams, setSearchParams] = useSearchParams();
     const [resources, setResources] = useState(EMPTY_PAGE);
-    const [search, setSearch] = useState("");
-    const [query, setQuery] = useState("");
-    const [category, setCategory] = useState("");
-    const [condition, setCondition] = useState("");
-    const [availability, setAvailability] = useState("available");
-    const [page, setPage] = useState(1);
+    const [search, setSearch] = useState(() => searchParams.get("search") || "");
+    const [locationSearch, setLocationSearch] = useState(() => searchParams.get("location") || "");
+    const [origin, setOrigin] = useState(discoveryOrigin);
+    const [locating, setLocating] = useState(false);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
+    const filterKey = searchParams.toString();
+    const category = searchParams.get("category") || "";
+    const condition = searchParams.get("condition") || "";
+    const availability = searchParams.has("availability")
+        ? searchParams.get("availability")
+        : "available";
+    const sort = searchParams.get("sort") || "recent";
+    const distance = searchParams.get("distance_km") || "";
+    const page = Number(searchParams.get("page") || 1);
+
+    function updateFilter(key, value, keepEmpty = false) {
+        const next = new URLSearchParams(searchParams);
+        if (value || keepEmpty) next.set(key, value);
+        else next.delete(key);
+        next.delete("page");
+        setLoading(true);
+        setSearchParams(next);
+    }
 
     useEffect(() => {
         let active = true;
-        const params = { page };
-        if (query) params.search = query;
-        if (category) params.category = category;
-        if (condition) params.condition = condition;
-        if (availability) params.availability = availability;
+        const params = Object.fromEntries(new URLSearchParams(filterKey).entries());
+        params.sort = sort;
+        if (origin) {
+            params.latitude = origin.latitude;
+            params.longitude = origin.longitude;
+        }
         api.get("/api/resources/", { params })
             .then(({ data }) => {
                 if (active) {
@@ -207,13 +253,60 @@ export function ResourceBrowser() {
         return () => {
             active = false;
         };
-    }, [query, category, condition, availability, page]);
+    }, [filterKey, origin, sort]);
 
     function applySearch(event) {
         event.preventDefault();
+        const next = new URLSearchParams(searchParams);
+        if (search.trim()) next.set("search", search.trim());
+        else next.delete("search");
+        if (locationSearch.trim()) next.set("location", locationSearch.trim());
+        else next.delete("location");
+        next.delete("page");
         setLoading(true);
-        setPage(1);
-        setQuery(search.trim());
+        setSearchParams(next);
+    }
+
+    function useCurrentLocation() {
+        if (!navigator.geolocation) {
+            setError("Location access is not available in this browser.");
+            return;
+        }
+        setLocating(true);
+        setError("");
+        navigator.geolocation.getCurrentPosition(
+            ({ coords }) => {
+                const nextOrigin = { latitude: coords.latitude, longitude: coords.longitude };
+                discoveryOrigin = nextOrigin;
+                setOrigin(nextOrigin);
+                setLocating(false);
+            },
+            () => {
+                setError("Location could not be determined. Check browser location permissions and try again.");
+                setLocating(false);
+            },
+            { enableHighAccuracy: false, maximumAge: 600000, timeout: 10000 },
+        );
+    }
+
+    async function toggleFavorite(resource) {
+        if (!localStorage.getItem("accessToken")) {
+            setError("Sign in to save resources to your favorites.");
+            return;
+        }
+        setError("");
+        try {
+            const action = resource.is_favorite ? "delete" : "post";
+            await api[action](`/api/resources/${resource.id}/favorite/`);
+            setResources((current) => ({
+                ...current,
+                results: current.results.map((item) => (
+                    item.id === resource.id ? { ...item, is_favorite: !resource.is_favorite } : item
+                )),
+            }));
+        } catch (requestError) {
+            setError(getErrorMessage(requestError));
+        }
     }
 
     const pages = Math.ceil(resources.count / 12);
@@ -221,14 +314,14 @@ export function ResourceBrowser() {
         <ResourceShell
             eyebrow="Share more, waste less"
             title="Find a resource nearby"
-            description="Explore useful items your community is making available to borrow."
+            description="Search and compare resources shared by your community. Your precise location is used only to calculate nearby results."
             action={localStorage.getItem("accessToken") && (
                 <Link className="resource-button primary" to="/resources/new">
                     <PackagePlus size={17} aria-hidden="true" /> Add a resource
                 </Link>
             )}
         >
-            <form className="resource-filters" onSubmit={applySearch}>
+            <form className="resource-filters discovery-filters" onSubmit={applySearch}>
                 <label className="resource-search">
                     <Search size={18} aria-hidden="true" />
                     <input
@@ -242,14 +335,14 @@ export function ResourceBrowser() {
                 </label>
                 <label>
                     <span>Category</span>
-                    <select value={category} onChange={(event) => { setLoading(true); setCategory(event.target.value); setPage(1); }}>
+                    <select value={category} onChange={(event) => updateFilter("category", event.target.value)}>
                         <option value="">All categories</option>
                         {categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
                     </select>
                 </label>
                 <label>
                     <span>Condition</span>
-                    <select value={condition} onChange={(event) => { setLoading(true); setCondition(event.target.value); setPage(1); }}>
+                    <select value={condition} onChange={(event) => updateFilter("condition", event.target.value)}>
                         <option value="">Any condition</option>
                         {Object.entries(CONDITION_LABELS).map(([value, label]) => (
                             <option key={value} value={value}>{label}</option>
@@ -258,13 +351,48 @@ export function ResourceBrowser() {
                 </label>
                 <label>
                     <span>Availability</span>
-                    <select value={availability} onChange={(event) => { setLoading(true); setAvailability(event.target.value); setPage(1); }}>
+                    <select value={availability} onChange={(event) => updateFilter("availability", event.target.value, true)}>
                         <option value="">Any availability</option>
                         {Object.entries(AVAILABILITY_LABELS).map(([value, label]) => (
                             <option key={value} value={value}>{label}</option>
                         ))}
                     </select>
                 </label>
+                <label>
+                    <span>Sort by</span>
+                    <select value={sort} onChange={(event) => updateFilter("sort", event.target.value)}>
+                        <option value="recent">Recently added</option>
+                        <option value="oldest">Oldest first</option>
+                        <option value="alphabetical">Alphabetical</option>
+                        {origin && <option value="nearest">Nearest first</option>}
+                    </select>
+                </label>
+                <label className="resource-location-filter">
+                    <span>Approximate area</span>
+                    <input
+                        type="search"
+                        value={locationSearch}
+                        onChange={(event) => setLocationSearch(event.target.value)}
+                        placeholder="Neighborhood or town"
+                    />
+                </label>
+                <label>
+                    <span>Within</span>
+                    <select
+                        value={distance}
+                        disabled={!origin}
+                        onChange={(event) => updateFilter("distance_km", event.target.value)}
+                    >
+                        <option value="">Any distance</option>
+                        {[5, 10, 25, 50, 100].map((kilometers) => (
+                            <option key={kilometers} value={kilometers}>{kilometers} km</option>
+                        ))}
+                    </select>
+                </label>
+                <button className="resource-button secondary resource-location-button" type="button" onClick={useCurrentLocation} disabled={locating}>
+                    <LocateFixed size={17} aria-hidden="true" />
+                    {locating ? "Finding location..." : origin ? "Refresh my location" : "Use my location"}
+                </button>
             </form>
 
             {categoryError && <p className="resource-notice error" role="alert">{categoryError}</p>}
@@ -280,9 +408,24 @@ export function ResourceBrowser() {
             ) : (
                 <>
                     <div className="resource-grid">
-                        {resources.results.map((resource) => <ResourceCard key={resource.id} resource={resource} />)}
+                        {resources.results.map((resource) => (
+                            <ResourceCard
+                                key={resource.id}
+                                resource={resource}
+                                onToggleFavorite={toggleFavorite}
+                            />
+                        ))}
                     </div>
-                    <Pagination page={page} pages={pages} onChange={(nextPage) => { setLoading(true); setPage(nextPage); }} />
+                    <Pagination
+                        page={page}
+                        pages={pages}
+                        onChange={(nextPage) => {
+                            const next = new URLSearchParams(searchParams);
+                            next.set("page", String(nextPage));
+                            setLoading(true);
+                            setSearchParams(next);
+                        }}
+                    />
                 </>
             )}
         </ResourceShell>
@@ -297,7 +440,11 @@ export function AdminResources() {
     return <ResourceManager admin />;
 }
 
-function ResourceManager({ admin = false }) {
+export function ResourceFavorites() {
+    return <ResourceManager favorites />;
+}
+
+function ResourceManager({ admin = false, favorites = false }) {
     const location = useLocation();
     const { categories, error: categoryError } = useCategories();
     const [resources, setResources] = useState(EMPTY_PAGE);
@@ -316,7 +463,12 @@ function ResourceManager({ admin = false }) {
         if (query) params.search = query;
         if (category) params.category = category;
         if (availability) params.availability = availability;
-        api.get(admin ? "/api/resources/" : "/api/resources/my-resources/", { params })
+        const endpoint = admin
+            ? "/api/resources/"
+            : favorites
+                ? "/api/resources/favorites/"
+                : "/api/resources/my-resources/";
+        api.get(endpoint, { params })
             .then(({ data }) => {
                 if (active) {
                     setResources(data);
@@ -332,7 +484,7 @@ function ResourceManager({ admin = false }) {
         return () => {
             active = false;
         };
-    }, [admin, query, category, availability, page, refresh]);
+    }, [admin, favorites, query, category, availability, page, refresh]);
 
     async function changeAvailability(id, availability_status) {
         try {
@@ -355,6 +507,16 @@ function ResourceManager({ admin = false }) {
         }
     }
 
+    async function removeFavorite(resource) {
+        try {
+            await api.delete(`/api/resources/${resource.id}/favorite/`);
+            setLoading(true);
+            setRefresh((current) => current + 1);
+        } catch (requestError) {
+            setError(getErrorMessage(requestError));
+        }
+    }
+
     function applySearch(event) {
         event.preventDefault();
         setLoading(true);
@@ -365,12 +527,14 @@ function ResourceManager({ admin = false }) {
     const pages = Math.ceil(resources.count / 12);
     return (
         <ResourceShell
-            eyebrow={admin ? "Platform administration" : "Your sharing shelf"}
-            title={admin ? "Manage all resources" : "My resources"}
+            eyebrow={admin ? "Platform administration" : favorites ? "Your saved resources" : "Your sharing shelf"}
+            title={admin ? "Manage all resources" : favorites ? "Favorites" : "My resources"}
             description={admin
                 ? "Review and update resource listings shared across the community."
-                : "Keep your listings current so neighbors know what they can borrow."}
-            action={!admin && (
+                : favorites
+                    ? "The available community resources you have saved."
+                    : "Keep your listings current so neighbors know what they can borrow."}
+            action={!admin && !favorites && (
                 <Link className="resource-button primary" to="/resources/new">
                     <PackagePlus size={17} aria-hidden="true" /> Add a resource
                 </Link>
@@ -416,9 +580,14 @@ function ResourceManager({ admin = false }) {
             ) : resources.results.length === 0 ? (
                 <div className="resource-empty">
                     <PackagePlus size={30} aria-hidden="true" />
-                    <h2>{admin ? "No resource listings yet" : "Your sharing shelf is empty"}</h2>
-                    <p>{admin ? "New listings will appear here." : "Add a resource and make it available to your neighbors."}</p>
-                    {!admin && <Link className="resource-button primary" to="/resources/new">Add your first resource</Link>}
+                    <h2>{admin ? "No resource listings yet" : favorites ? "No favorites saved yet" : "Your sharing shelf is empty"}</h2>
+                    <p>{admin
+                        ? "New listings will appear here."
+                        : favorites
+                            ? "Browse resources and use the heart button to save items for later."
+                            : "Add a resource and make it available to your neighbors."}</p>
+                    {favorites && <Link className="resource-button primary" to="/resources">Browse resources</Link>}
+                    {!admin && !favorites && <Link className="resource-button primary" to="/resources/new">Add your first resource</Link>}
                 </div>
             ) : (
                 <>
@@ -427,7 +596,8 @@ function ResourceManager({ admin = false }) {
                             <ResourceCard
                                 key={resource.id}
                                 resource={resource}
-                                manage
+                                manage={!favorites}
+                                onToggleFavorite={favorites ? removeFavorite : undefined}
                                 onDelete={deleteResource}
                                 onAvailability={changeAvailability}
                             />
@@ -446,6 +616,8 @@ const EMPTY_FORM = {
     category_id: "",
     condition: "good",
     location: "",
+    latitude: "",
+    longitude: "",
     availability_status: "available",
     minimum_lending_days: "",
     maximum_lending_days: "",
@@ -477,6 +649,8 @@ export function ResourceEditor() {
                     category_id: String(data.category.id),
                     condition: data.condition,
                     location: data.location,
+                    latitude: data.latitude ?? "",
+                    longitude: data.longitude ?? "",
                     availability_status: data.availability_status,
                     minimum_lending_days: data.minimum_lending_days ?? "",
                     maximum_lending_days: data.maximum_lending_days ?? "",
@@ -588,8 +762,15 @@ export function ResourceEditor() {
                             </select>
                         </label>
                         <label className="resource-field">
-                            <span>Pickup location</span>
-                            <input name="location" value={form.location} onChange={updateField} maxLength="180" required />
+                            <span>Approximate pickup area</span>
+                            <input
+                                name="location"
+                                value={form.location}
+                                onChange={updateField}
+                                maxLength="180"
+                                placeholder="Neighborhood or town only"
+                                required
+                            />
                         </label>
                         <label className="resource-field">
                             <span>Availability</span>
@@ -599,6 +780,17 @@ export function ResourceEditor() {
                                 ))}
                             </select>
                         </label>
+                        <div className="resource-coordinate-fields full">
+                            <p>Optional: add coordinates for nearby sorting. Use the center of your neighborhood, never your home address.</p>
+                            <label className="resource-field">
+                                <span>Approximate latitude</span>
+                                <input name="latitude" type="number" min="-90" max="90" step="0.000001" value={form.latitude} onChange={updateField} />
+                            </label>
+                            <label className="resource-field">
+                                <span>Approximate longitude</span>
+                                <input name="longitude" type="number" min="-180" max="180" step="0.000001" value={form.longitude} onChange={updateField} />
+                            </label>
+                        </div>
                         <fieldset className="resource-duration full">
                             <legend>Borrowing duration (optional)</legend>
                             <label className="resource-field">
@@ -668,6 +860,7 @@ export function ResourceDetails() {
     const [activeImage, setActiveImage] = useState(0);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
+    const [favoriteError, setFavoriteError] = useState("");
     useEffect(() => {
         let active = true;
         api.get(`/api/resources/${id}/`)
@@ -685,6 +878,21 @@ export function ResourceDetails() {
         };
     }, [id]);
 
+    async function toggleFavorite() {
+        if (!localStorage.getItem("accessToken")) {
+            setFavoriteError("Sign in to save resources to your favorites.");
+            return;
+        }
+        try {
+            const action = resource.is_favorite ? "delete" : "post";
+            await api[action](`/api/resources/${resource.id}/favorite/`);
+            setResource((current) => ({ ...current, is_favorite: !current.is_favorite }));
+            setFavoriteError("");
+        } catch (requestError) {
+            setFavoriteError(getErrorMessage(requestError));
+        }
+    }
+
     const images = resource?.images || [];
     const selectedImage = images[activeImage]?.image;
     return (
@@ -692,8 +900,21 @@ export function ResourceDetails() {
             eyebrow={resource?.category?.name || "Community resource"}
             title={resource?.title || "Resource details"}
             description="A closer look at a resource shared with the Lendora community."
-            action={resource && localStorage.getItem("accessToken") && (
-                <Link className="resource-button secondary" to={`/resources/${resource.id}/edit`}>Edit resource</Link>
+            action={resource && (
+                <div className="resource-detail-actions">
+                    <button
+                        className={`resource-button secondary${resource.is_favorite ? " favorite-active" : ""}`}
+                        type="button"
+                        onClick={toggleFavorite}
+                        aria-pressed={Boolean(resource.is_favorite)}
+                    >
+                        <Heart size={17} fill={resource.is_favorite ? "currentColor" : "none"} aria-hidden="true" />
+                        {resource.is_favorite ? "Saved" : "Save"}
+                    </button>
+                    {localStorage.getItem("accessToken") && (
+                        <Link className="resource-button secondary" to={`/resources/${resource.id}/edit`}>Edit resource</Link>
+                    )}
+                </div>
             )}
         >
             {loading ? (
@@ -702,6 +923,7 @@ export function ResourceDetails() {
                 <p className="resource-notice error" role="alert">{error}</p>
             ) : resource && (
                 <div className="resource-detail-layout">
+                    {favoriteError && <p className="resource-notice error" role="alert">{favoriteError}</p>}
                     <section className="resource-gallery">
                         <div className="resource-gallery-main">
                             <ResourceImage image={selectedImage} title={resource.title} />
@@ -733,7 +955,10 @@ export function ResourceDetails() {
                         <p className="resource-detail-description">{resource.description}</p>
                         <dl className="resource-detail-facts">
                             <div><dt>Category</dt><dd>{resource.category?.name}</dd></div>
-                            <div><dt>Location</dt><dd>{resource.location}</dd></div>
+                            <div><dt>Approximate area</dt><dd>{resource.location}</dd></div>
+                            {resource.distance_km != null && (
+                                <div><dt>Approximate distance</dt><dd>{resource.distance_km} km</dd></div>
+                            )}
                             <div><dt>Condition</dt><dd>{CONDITION_LABELS[resource.condition]}</dd></div>
                             <div>
                                 <dt>Borrowing duration</dt>
