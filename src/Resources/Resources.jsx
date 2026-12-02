@@ -15,6 +15,12 @@ import {
     Trash2,
 } from "lucide-react";
 import api, { API_URL } from "../auth/api.js";
+import {
+    AIBorrowingAssistant,
+    AIDescriptionGenerator,
+    AIImageSuggestions,
+    AIRecommendations,
+} from "../AI/AIComponents.jsx";
 import { BorrowRequestForm } from "../Borrowing/Borrowing.jsx";
 import { ProfileReviewsSection } from "../Reviews/Reviews.jsx";
 import "./Resources.css";
@@ -149,6 +155,9 @@ function ResourceCard({ resource, manage = false, onDelete, onAvailability, onTo
                     <span>Near {[resource.location, resource.city, resource.state].filter(Boolean).join(", ")}</span>
                     {resource.distance_km != null && <span>{resource.distance_km} km away</span>}
                 </div>
+                {resource.tags?.length > 0 && (
+                    <p className="resource-tags">{resource.tags.slice(0, 4).join(" · ")}</p>
+                )}
                 <p className="resource-lender">Shared by {resource.owner?.name || "Lendora member"}</p>
                 <p className="resource-added">
                     Added {new Date(resource.created_at).toLocaleDateString()}
@@ -216,6 +225,7 @@ export function ResourceBrowser() {
     const { categories, error: categoryError } = useCategories();
     const [searchParams, setSearchParams] = useSearchParams();
     const [resources, setResources] = useState(EMPTY_PAGE);
+    const [searchMessage, setSearchMessage] = useState("");
     const initialCityFilter = useRef(searchParams.get("city"));
     const initialStateFilter = useRef(searchParams.get("state"));
     const [search, setSearch] = useState(() => searchParams.get("search") || "");
@@ -244,6 +254,7 @@ export function ResourceBrowser() {
         ? searchParams.get("availability")
         : "available";
     const sort = searchParams.get("sort") || "recent";
+    const aiSearch = searchParams.get("ai") === "1";
     const distance = searchParams.get("distance_km") || "";
     const view = searchParams.get("view") === "map" ? "map" : "list";
     const page = Number(searchParams.get("page") || 1);
@@ -303,10 +314,18 @@ export function ResourceBrowser() {
             params.sort = sort === "nearest" ? "recent" : sort;
             delete params.distance_km;
         }
-        api.get("/api/resources/", { params })
+        const requestSearch = aiSearch && params.search?.trim().length >= 2;
+        if (aiSearch) {
+            params.q = params.search || "";
+            delete params.search;
+            delete params.ai;
+        }
+        const endpoint = requestSearch ? "/api/ai/search/" : "/api/resources/";
+        api.get(endpoint, { params })
             .then(({ data }) => {
                 if (active) {
                     setResources(data);
+                    setSearchMessage(data.message || "");
                     setError("");
                 }
             })
@@ -319,10 +338,14 @@ export function ResourceBrowser() {
         return () => {
             active = false;
         };
-    }, [filterKey, origin, sort]);
+    }, [filterKey, origin, sort, aiSearch]);
 
     function applySearch(event) {
         event.preventDefault();
+        if (aiSearch && search.trim().length < 2) {
+            setError("Enter at least 2 characters to use AI semantic search.");
+            return;
+        }
         const next = new URLSearchParams(searchParams);
         if (search.trim()) next.set("search", search.trim());
         else next.delete("search");
@@ -333,6 +356,24 @@ export function ResourceBrowser() {
         if (state.trim()) next.set("state", state.trim());
         else next.delete("state");
         next.delete("page");
+        setLoading(true);
+        setSearchParams(next);
+    }
+
+    function toggleAISearch(event) {
+        const next = new URLSearchParams(searchParams);
+        if (event.target.checked) {
+            if (search.trim().length < 2) {
+                setError("Enter at least 2 characters before enabling AI semantic search.");
+                return;
+            }
+            next.set("search", search.trim());
+            next.set("ai", "1");
+        } else {
+            next.delete("ai");
+        }
+        next.delete("page");
+        setError("");
         setLoading(true);
         setSearchParams(next);
     }
@@ -480,6 +521,10 @@ export function ResourceBrowser() {
                         aria-label="Search resources"
                     />
                     <button className="resource-button primary" type="submit">Search</button>
+                </label>
+                <label className="resource-ai-toggle">
+                    <input type="checkbox" checked={aiSearch} onChange={toggleAISearch} />
+                    <span>Use AI semantic search</span>
                 </label>
                 <label>
                     <span>Category</span>
@@ -665,6 +710,13 @@ export function ResourceBrowser() {
                 <button className="resource-button primary" type="submit">Apply filters</button>
             </form>
 
+            {searchMessage && <p className="resource-notice success" role="status">{searchMessage}</p>}
+            {localStorage.getItem("accessToken") && (
+                <>
+                    <AIRecommendations categoryId={category} origin={origin} />
+                    <AIBorrowingAssistant />
+                </>
+            )}
             {showLocationPicker && (
                 <section className="resource-location-picker" aria-label="Select your approximate location">
                     <div className="resource-location-picker-heading">
@@ -931,6 +983,7 @@ const EMPTY_FORM = {
     category_id: "",
     condition: "good",
     location: "",
+    tags: "",
     city: "",
     state: "",
     latitude: "",
@@ -966,6 +1019,7 @@ export function ResourceEditor() {
                     category_id: String(data.category.id),
                     condition: data.condition,
                     location: data.location,
+                    tags: (data.tags || []).join(", "),
                     city: data.city || "",
                     state: data.state || "",
                     latitude: data.latitude ?? "",
@@ -1025,7 +1079,14 @@ export function ResourceEditor() {
         setError("");
         setSaving(true);
         const payload = new FormData();
-        Object.entries(form).forEach(([key, value]) => payload.append(key, value));
+        Object.entries(form).forEach(([key, value]) => {
+            if (key === "tags") {
+                const tags = value.split(",").map((tag) => tag.trim()).filter(Boolean);
+                payload.append(key, JSON.stringify(tags));
+            } else {
+                payload.append(key, value);
+            }
+        });
         files.forEach((file) => payload.append("images", file));
         removedImages.forEach((imageId) => payload.append("remove_image_ids", imageId));
 
@@ -1064,6 +1125,24 @@ export function ResourceEditor() {
                         <label className="resource-field full">
                             <span>Description</span>
                             <textarea name="description" rows="5" value={form.description} onChange={updateField} required />
+                        </label>
+                        <div className="full">
+                            <AIDescriptionGenerator
+                                title={form.title}
+                                categoryId={form.category_id}
+                                condition={form.condition}
+                                onApply={(description) => setForm((current) => ({ ...current, description }))}
+                            />
+                        </div>
+                        <label className="resource-field full">
+                            <span>Search tags (comma separated, optional)</span>
+                            <input
+                                name="tags"
+                                value={form.tags}
+                                onChange={updateField}
+                                maxLength="500"
+                                placeholder="e.g. gardening, outdoor, lawn"
+                            />
                         </label>
                         <label className="resource-field">
                             <span>Category</span>
@@ -1169,6 +1248,19 @@ export function ResourceEditor() {
                             </div>
                         )}
                     </section>
+                    <AIImageSuggestions
+                        image={files[0]}
+                        onApply={(suggestions) => setForm((current) => ({
+                            ...current,
+                            title: suggestions.title || current.title,
+                            category_id: suggestions.category_id
+                                ? String(suggestions.category_id)
+                                : current.category_id,
+                            tags: suggestions.tags?.length
+                                ? [...new Set([...current.tags.split(",").map((tag) => tag.trim()).filter(Boolean), ...suggestions.tags])].join(", ")
+                                : current.tags,
+                        }))}
+                    />
                     <div className="resource-form-actions">
                         <Link className="resource-button secondary" to={isEditing ? "/my-resources" : "/resources"}>Cancel</Link>
                         <button className="resource-button primary" type="submit" disabled={saving || categories.length === 0}>
