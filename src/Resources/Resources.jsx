@@ -131,7 +131,7 @@ function ResourceImage({ image, title, className = "" }) {
         );
     }
     const src = image.startsWith("http") ? image : `${API_URL}${image}`;
-    return <img className={`resource-image ${className}`} src={src} alt={title} />;
+    return <img className={`resource-image ${className}`} src={src} alt={title} loading="lazy" decoding="async" />;
 }
 
 function ResourceCard({ resource, manage = false, onDelete, onAvailability, onToggleFavorite }) {

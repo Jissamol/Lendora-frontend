@@ -16,7 +16,7 @@ function ResourceMapImage({ image, title }) {
         return <div className="resource-image-placeholder">Community share</div>;
     }
     const src = image.startsWith("http") ? image : `${API_URL}${image}`;
-    return <img className="resource-image" src={src} alt={title} />;
+    return <img className="resource-image" src={src} alt={title} loading="lazy" decoding="async" />;
 }
 
 function LocationClickHandler({ onSelect }) {
