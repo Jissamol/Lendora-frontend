@@ -1,12 +1,16 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
     ArrowLeft,
     ArrowRight,
     Heart,
     ImagePlus,
+    List,
     LocateFixed,
+    Map as MapIcon,
+    MapPin,
     PackagePlus,
+    Save,
     Search,
     Trash2,
 } from "lucide-react";
@@ -32,6 +36,12 @@ const DASHBOARD_PATHS = {
     borrower: "/borrower-portal",
     admin: "/admin-portal",
 };
+const LocationPickerMap = lazy(() => import("./ResourceMaps.jsx").then((module) => ({
+    default: module.LocationPickerMap,
+})));
+const ResourceMap = lazy(() => import("./ResourceMaps.jsx").then((module) => ({
+    default: module.ResourceMap,
+})));
 let discoveryOrigin = null;
 
 function getErrorMessage(error) {
@@ -135,7 +145,7 @@ function ResourceCard({ resource, manage = false, onDelete, onAvailability, onTo
                 <p className="resource-tile-description">{resource.description}</p>
                 <div className="resource-tile-meta">
                     <span>{CONDITION_LABELS[resource.condition] || resource.condition}</span>
-                    <span>Near {resource.location}</span>
+                    <span>Near {[resource.location, resource.city, resource.state].filter(Boolean).join(", ")}</span>
                     {resource.distance_km != null && <span>{resource.distance_km} km away</span>}
                 </div>
                 <p className="resource-lender">Shared by {resource.owner?.name || "Lendora member"}</p>
@@ -205,13 +215,28 @@ export function ResourceBrowser() {
     const { categories, error: categoryError } = useCategories();
     const [searchParams, setSearchParams] = useSearchParams();
     const [resources, setResources] = useState(EMPTY_PAGE);
+    const initialCityFilter = useRef(searchParams.get("city"));
+    const initialStateFilter = useRef(searchParams.get("state"));
     const [search, setSearch] = useState(() => searchParams.get("search") || "");
     const [locationSearch, setLocationSearch] = useState(() => searchParams.get("location") || "");
     const [origin, setOrigin] = useState(discoveryOrigin);
+    const [manualCoordinates, setManualCoordinates] = useState(() => ({
+        latitude: discoveryOrigin?.latitude ?? "",
+        longitude: discoveryOrigin?.longitude ?? "",
+    }));
+    const [city, setCity] = useState(() => searchParams.get("city") || "");
+    const [state, setState] = useState(() => searchParams.get("state") || "");
+    const [selectedLocation, setSelectedLocation] = useState(discoveryOrigin);
+    const [showLocationPicker, setShowLocationPicker] = useState(false);
+    const [savingLocation, setSavingLocation] = useState(false);
+    const [locationNotice, setLocationNotice] = useState("");
+    const [customDistance, setCustomDistance] = useState("");
     const [locating, setLocating] = useState(false);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
-    const filterKey = searchParams.toString();
+    const apiFilters = new URLSearchParams(searchParams);
+    apiFilters.delete("view");
+    const filterKey = apiFilters.toString();
     const category = searchParams.get("category") || "";
     const condition = searchParams.get("condition") || "";
     const availability = searchParams.has("availability")
@@ -219,7 +244,36 @@ export function ResourceBrowser() {
         : "available";
     const sort = searchParams.get("sort") || "recent";
     const distance = searchParams.get("distance_km") || "";
+    const view = searchParams.get("view") === "map" ? "map" : "list";
     const page = Number(searchParams.get("page") || 1);
+    const radiusChoices = ["1", "5", "10", "25"];
+    const distanceChoice = radiusChoices.includes(distance) ? distance : distance ? "custom" : "";
+
+    useEffect(() => {
+        if (!localStorage.getItem("accessToken")) return undefined;
+        let active = true;
+        api.get("/api/auth/location/")
+            .then(({ data }) => {
+                if (!active) return;
+                if (!initialCityFilter.current) setCity(data.city || "");
+                if (!initialStateFilter.current) setState(data.state || "");
+                if (discoveryOrigin || data.latitude == null || data.longitude == null) return;
+                const preferred = {
+                    latitude: Number(data.latitude),
+                    longitude: Number(data.longitude),
+                };
+                discoveryOrigin = preferred;
+                setOrigin(preferred);
+                setManualCoordinates(preferred);
+                setSelectedLocation(preferred);
+            })
+            .catch((requestError) => {
+                if (active) setError(getErrorMessage(requestError));
+            });
+        return () => {
+            active = false;
+        };
+    }, []);
 
     function updateFilter(key, value, keepEmpty = false) {
         const next = new URLSearchParams(searchParams);
@@ -230,13 +284,23 @@ export function ResourceBrowser() {
         setSearchParams(next);
     }
 
+    function updateView(nextView) {
+        const next = new URLSearchParams(searchParams);
+        next.set("view", nextView);
+        setSearchParams(next);
+    }
+
     useEffect(() => {
         let active = true;
         const params = Object.fromEntries(new URLSearchParams(filterKey).entries());
-        params.sort = sort;
+        delete params.view;
         if (origin) {
+            params.sort = sort;
             params.latitude = origin.latitude;
             params.longitude = origin.longitude;
+        } else {
+            params.sort = sort === "nearest" ? "recent" : sort;
+            delete params.distance_km;
         }
         api.get("/api/resources/", { params })
             .then(({ data }) => {
@@ -263,6 +327,10 @@ export function ResourceBrowser() {
         else next.delete("search");
         if (locationSearch.trim()) next.set("location", locationSearch.trim());
         else next.delete("location");
+        if (city.trim()) next.set("city", city.trim());
+        else next.delete("city");
+        if (state.trim()) next.set("state", state.trim());
+        else next.delete("state");
         next.delete("page");
         setLoading(true);
         setSearchParams(next);
@@ -280,6 +348,8 @@ export function ResourceBrowser() {
                 const nextOrigin = { latitude: coords.latitude, longitude: coords.longitude };
                 discoveryOrigin = nextOrigin;
                 setOrigin(nextOrigin);
+                setManualCoordinates(nextOrigin);
+                setSelectedLocation(nextOrigin);
                 setLocating(false);
             },
             () => {
@@ -288,6 +358,82 @@ export function ResourceBrowser() {
             },
             { enableHighAccuracy: false, maximumAge: 600000, timeout: 10000 },
         );
+    }
+
+    function applyManualCoordinates() {
+        const latitude = Number(manualCoordinates.latitude);
+        const longitude = Number(manualCoordinates.longitude);
+        if (
+            manualCoordinates.latitude === ""
+            || manualCoordinates.longitude === ""
+            || !Number.isFinite(latitude)
+            || !Number.isFinite(longitude)
+            || latitude < -90
+            || latitude > 90
+            || longitude < -180
+            || longitude > 180
+        ) {
+            setError("Enter a valid latitude and longitude, or choose a point on the map.");
+            return;
+        }
+        const nextOrigin = { latitude, longitude };
+        discoveryOrigin = nextOrigin;
+        setOrigin(nextOrigin);
+        setSelectedLocation(nextOrigin);
+        setError("");
+        setLocationNotice("Location selected. It is not shared with other users.");
+    }
+
+    function chooseMapLocation() {
+        if (!selectedLocation) {
+            setError("Select a point on the map first.");
+            return;
+        }
+        const nextOrigin = {
+            latitude: selectedLocation.latitude,
+            longitude: selectedLocation.longitude,
+        };
+        discoveryOrigin = nextOrigin;
+        setOrigin(nextOrigin);
+        setManualCoordinates(nextOrigin);
+        setShowLocationPicker(false);
+        setError("");
+        setLocationNotice("Location selected. It is not shared with other users.");
+    }
+
+    function clearLocation() {
+        discoveryOrigin = null;
+        setOrigin(null);
+        setManualCoordinates({ latitude: "", longitude: "" });
+        setSelectedLocation(null);
+        setLocationNotice("Location cleared. Nearby filtering is off.");
+        const next = new URLSearchParams(searchParams);
+        next.delete("distance_km");
+        if (next.get("sort") === "nearest") next.delete("sort");
+        setLoading(true);
+        setSearchParams(next);
+    }
+
+    async function savePreferredLocation() {
+        if (!origin) {
+            setError("Choose a location before saving your preference.");
+            return;
+        }
+        setSavingLocation(true);
+        setError("");
+        try {
+            await api.put("/api/auth/location/", {
+                latitude: origin.latitude,
+                longitude: origin.longitude,
+                city,
+                state,
+            });
+            setLocationNotice("Your preferred location was saved to your account.");
+        } catch (requestError) {
+            setError(getErrorMessage(requestError));
+        } finally {
+            setSavingLocation(false);
+        }
     }
 
     async function toggleFavorite(resource) {
@@ -315,7 +461,7 @@ export function ResourceBrowser() {
         <ResourceShell
             eyebrow="Share more, waste less"
             title="Find a resource nearby"
-            description="Search and compare resources shared by your community. Your precise location is used only to calculate nearby results."
+            description="Search community listings by area or distance. Location is optional; choose a point manually or use browser location only when you want nearby results."
             action={localStorage.getItem("accessToken") && (
                 <Link className="resource-button primary" to="/resources/new">
                     <PackagePlus size={17} aria-hidden="true" /> Add a resource
@@ -361,13 +507,21 @@ export function ResourceBrowser() {
                 </label>
                 <label>
                     <span>Sort by</span>
-                    <select value={sort} onChange={(event) => updateFilter("sort", event.target.value)}>
+                    <select
+                        value={origin || sort !== "nearest" ? sort : "recent"}
+                        onChange={(event) => updateFilter("sort", event.target.value)}
+                    >
                         <option value="recent">Recently added</option>
                         <option value="oldest">Oldest first</option>
                         <option value="alphabetical">Alphabetical</option>
                         {origin && <option value="nearest">Nearest first</option>}
                     </select>
                 </label>
+                {!origin && distance && (
+                    <p className="resource-filter-hint">
+                        Select a location to apply this radius filter.
+                    </p>
+                )}
                 <label className="resource-location-filter">
                     <span>Approximate area</span>
                     <input
@@ -378,26 +532,179 @@ export function ResourceBrowser() {
                     />
                 </label>
                 <label>
+                    <span>City</span>
+                    <input
+                        type="search"
+                        value={city}
+                        onChange={(event) => setCity(event.target.value)}
+                        placeholder="Optional city"
+                    />
+                </label>
+                <label>
+                    <span>State / region</span>
+                    <input
+                        type="search"
+                        value={state}
+                        onChange={(event) => setState(event.target.value)}
+                        placeholder="Optional state or region"
+                    />
+                </label>
+                <label>
                     <span>Within</span>
                     <select
-                        value={distance}
+                        value={distanceChoice}
                         disabled={!origin}
-                        onChange={(event) => updateFilter("distance_km", event.target.value)}
+                        onChange={(event) => {
+                            if (event.target.value === "custom") {
+                                setCustomDistance(distanceChoice === "custom" ? distance : "");
+                                return;
+                            }
+                            setCustomDistance("");
+                            updateFilter("distance_km", event.target.value);
+                        }}
                     >
                         <option value="">Any distance</option>
-                        {[5, 10, 25, 50, 100].map((kilometers) => (
+                        {radiusChoices.map((kilometers) => (
                             <option key={kilometers} value={kilometers}>{kilometers} km</option>
                         ))}
+                        <option value="custom">Custom radius</option>
                     </select>
                 </label>
+                {distanceChoice === "custom" && (
+                    <label>
+                        <span>Custom radius (km)</span>
+                        <input
+                            type="number"
+                            min="0.1"
+                            max="500"
+                            step="0.1"
+                            disabled={!origin}
+                            value={customDistance || distance}
+                            onChange={(event) => setCustomDistance(event.target.value)}
+                            onBlur={() => {
+                                const value = Number(customDistance);
+                                if (customDistance && Number.isFinite(value) && value > 0 && value <= 500) {
+                                    updateFilter("distance_km", customDistance);
+                                }
+                            }}
+                            aria-label="Custom radius in kilometers"
+                        />
+                    </label>
+                )}
+                <div className="resource-manual-coordinates">
+                    <label>
+                        <span>Manual latitude</span>
+                        <input
+                            type="number"
+                            min="-90"
+                            max="90"
+                            step="0.000001"
+                            value={manualCoordinates.latitude}
+                            onChange={(event) => setManualCoordinates((current) => ({
+                                ...current,
+                                latitude: event.target.value,
+                            }))}
+                            placeholder="Latitude"
+                        />
+                    </label>
+                    <label>
+                        <span>Manual longitude</span>
+                        <input
+                            type="number"
+                            min="-180"
+                            max="180"
+                            step="0.000001"
+                            value={manualCoordinates.longitude}
+                            onChange={(event) => setManualCoordinates((current) => ({
+                                ...current,
+                                longitude: event.target.value,
+                            }))}
+                            placeholder="Longitude"
+                        />
+                    </label>
+                </div>
                 <button className="resource-button secondary resource-location-button" type="button" onClick={useCurrentLocation} disabled={locating}>
                     <LocateFixed size={17} aria-hidden="true" />
-                    {locating ? "Finding location..." : origin ? "Refresh my location" : "Use my location"}
+                    {locating ? "Finding location..." : origin ? "Use current location" : "Use my location"}
                 </button>
+                <button
+                    className="resource-button secondary"
+                    type="button"
+                    onClick={() => {
+                        setSelectedLocation(origin);
+                        setShowLocationPicker((open) => !open);
+                    }}
+                >
+                    <MapPin size={17} aria-hidden="true" />
+                    {showLocationPicker ? "Close map picker" : "Choose location on map"}
+                </button>
+                <button
+                    className="resource-button secondary"
+                    type="button"
+                    onClick={applyManualCoordinates}
+                >
+                    Set coordinates
+                </button>
+                {localStorage.getItem("accessToken") && (
+                    <button
+                        className="resource-button secondary"
+                        type="button"
+                        onClick={savePreferredLocation}
+                        disabled={!origin || savingLocation}
+                    >
+                        <Save size={17} aria-hidden="true" />
+                        {savingLocation ? "Saving..." : "Save preferred location"}
+                    </button>
+                )}
+                {origin && (
+                    <button className="resource-button secondary" type="button" onClick={clearLocation}>
+                        Clear location
+                    </button>
+                )}
+                <button className="resource-button primary" type="submit">Apply filters</button>
             </form>
 
+            {showLocationPicker && (
+                <section className="resource-location-picker" aria-label="Select your approximate location">
+                    <div className="resource-location-picker-heading">
+                        <div>
+                            <h2>Select a search point</h2>
+                            <p>Click the map to set an approximate center. This does not grant browser location access.</p>
+                        </div>
+                        <button className="resource-button primary" type="button" onClick={chooseMapLocation} disabled={!selectedLocation}>
+                            Use selected point
+                        </button>
+                    </div>
+                    <Suspense fallback={<p className="resource-loading" role="status">Loading map...</p>}>
+                        <LocationPickerMap
+                            origin={origin}
+                            selected={selectedLocation}
+                            onSelect={setSelectedLocation}
+                        />
+                    </Suspense>
+                </section>
+            )}
+            {locationNotice && <p className="resource-notice success" role="status">{locationNotice}</p>}
             {categoryError && <p className="resource-notice error" role="alert">{categoryError}</p>}
             {error && <p className="resource-notice error" role="alert">{error}</p>}
+            <div className="resource-view-switch" role="group" aria-label="Resource display mode">
+                <button
+                    className={view === "list" ? "active" : ""}
+                    type="button"
+                    onClick={() => updateView("list")}
+                    aria-pressed={view === "list"}
+                >
+                    <List size={17} aria-hidden="true" /> List
+                </button>
+                <button
+                    className={view === "map" ? "active" : ""}
+                    type="button"
+                    onClick={() => updateView("map")}
+                    aria-pressed={view === "map"}
+                >
+                    <MapIcon size={17} aria-hidden="true" /> Map
+                </button>
+            </div>
             {loading ? (
                 <p className="resource-loading" role="status">Loading resources...</p>
             ) : resources.results.length === 0 ? (
@@ -408,15 +715,21 @@ export function ResourceBrowser() {
                 </div>
             ) : (
                 <>
-                    <div className="resource-grid">
-                        {resources.results.map((resource) => (
-                            <ResourceCard
-                                key={resource.id}
-                                resource={resource}
-                                onToggleFavorite={toggleFavorite}
-                            />
-                        ))}
-                    </div>
+                    {view === "list" ? (
+                        <div className="resource-grid">
+                            {resources.results.map((resource) => (
+                                <ResourceCard
+                                    key={resource.id}
+                                    resource={resource}
+                                    onToggleFavorite={toggleFavorite}
+                                />
+                            ))}
+                        </div>
+                    ) : (
+                        <Suspense fallback={<p className="resource-loading" role="status">Loading map...</p>}>
+                            <ResourceMap resources={resources.results} origin={origin} />
+                        </Suspense>
+                    )}
                     <Pagination
                         page={page}
                         pages={pages}
@@ -617,6 +930,8 @@ const EMPTY_FORM = {
     category_id: "",
     condition: "good",
     location: "",
+    city: "",
+    state: "",
     latitude: "",
     longitude: "",
     availability_status: "available",
@@ -650,6 +965,8 @@ export function ResourceEditor() {
                     category_id: String(data.category.id),
                     condition: data.condition,
                     location: data.location,
+                    city: data.city || "",
+                    state: data.state || "",
                     latitude: data.latitude ?? "",
                     longitude: data.longitude ?? "",
                     availability_status: data.availability_status,
@@ -772,6 +1089,14 @@ export function ResourceEditor() {
                                 placeholder="Neighborhood or town only"
                                 required
                             />
+                        </label>
+                        <label className="resource-field">
+                            <span>City</span>
+                            <input name="city" value={form.city} onChange={updateField} maxLength="100" />
+                        </label>
+                        <label className="resource-field">
+                            <span>State / region</span>
+                            <input name="state" value={form.state} onChange={updateField} maxLength="100" />
                         </label>
                         <label className="resource-field">
                             <span>Availability</span>
@@ -958,7 +1283,10 @@ export function ResourceDetails() {
                         <p className="resource-detail-description">{resource.description}</p>
                         <dl className="resource-detail-facts">
                             <div><dt>Category</dt><dd>{resource.category?.name}</dd></div>
-                            <div><dt>Approximate area</dt><dd>{resource.location}</dd></div>
+                            <div>
+                                <dt>Approximate area</dt>
+                                <dd>{[resource.location, resource.city, resource.state].filter(Boolean).join(", ")}</dd>
+                            </div>
                             {resource.distance_km != null && (
                                 <div><dt>Approximate distance</dt><dd>{resource.distance_km} km</dd></div>
                             )}
