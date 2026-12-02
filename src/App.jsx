@@ -13,6 +13,7 @@ import {
   ResourceDetails,
   ResourceEditor,
 } from './Resources/Resources.jsx'
+import { BorrowRequestDetails } from './Borrowing/Borrowing.jsx'
 
 function App() {
   return (
@@ -26,6 +27,7 @@ function App() {
         <Route path="/favorites" element={<RequireResourceAuth><ResourceFavorites /></RequireResourceAuth>} />
         <Route path="/resources/new" element={<RequireResourceAuth><ResourceEditor /></RequireResourceAuth>} />
         <Route path="/resources/:id" element={<ResourceDetails />} />
+        <Route path="/borrow-requests/:id" element={<RequireResourceAuth><BorrowRequestDetails /></RequireResourceAuth>} />
         <Route path="/resources/:id/edit" element={<RequireResourceAuth><ResourceEditor /></RequireResourceAuth>} />
         <Route path="/my-resources" element={<RequireResourceAuth><MyResources /></RequireResourceAuth>} />
         <Route path="/admin/resources" element={<RequireResourceAuth admin><AdminResources /></RequireResourceAuth>} />

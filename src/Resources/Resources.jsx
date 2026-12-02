@@ -11,6 +11,7 @@ import {
     Trash2,
 } from "lucide-react";
 import api, { API_URL } from "../auth/api.js";
+import { BorrowRequestForm } from "../Borrowing/Borrowing.jsx";
 import "./Resources.css";
 
 const EMPTY_PAGE = { count: 0, results: [] };
@@ -861,6 +862,8 @@ export function ResourceDetails() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     const [favoriteError, setFavoriteError] = useState("");
+    const [requestFormOpen, setRequestFormOpen] = useState(false);
+    const [borrowRequest, setBorrowRequest] = useState(null);
     useEffect(() => {
         let active = true;
         api.get(`/api/resources/${id}/`)
@@ -971,10 +974,40 @@ export function ResourceDetails() {
                             <div><dt>Shared by</dt><dd>{resource.owner?.name || "Lendora member"}</dd></div>
                             <div><dt>Date added</dt><dd>{new Date(resource.created_at).toLocaleDateString()}</dd></div>
                         </dl>
-                        <button className="resource-button primary resource-borrow-button" type="button" disabled>
-                            Borrow requests coming soon
-                        </button>
-                        <p className="resource-coming-soon">Borrow requests are not available yet. Check back soon.</p>
+                        {borrowRequest ? (
+                            <p className="resource-notice success" role="status">
+                                Your request was sent.{" "}
+                                <Link to={`/borrow-requests/${borrowRequest.id}`}>View request details</Link>
+                            </p>
+                        ) : !localStorage.getItem("accessToken") ? (
+                            <Link className="resource-button primary resource-borrow-button" to="/login">
+                                Sign in to request this resource
+                            </Link>
+                        ) : resource.is_owner ? (
+                            <p className="resource-coming-soon">You own this resource and cannot request to borrow it.</p>
+                        ) : resource.availability_status !== "available" ? (
+                            <button className="resource-button primary resource-borrow-button" type="button" disabled>
+                                Currently unavailable
+                            </button>
+                        ) : (
+                            <button
+                                className="resource-button primary resource-borrow-button"
+                                type="button"
+                                onClick={() => setRequestFormOpen((open) => !open)}
+                            >
+                                {requestFormOpen ? "Close request form" : "Request to borrow"}
+                            </button>
+                        )}
+                        {requestFormOpen && (
+                            <BorrowRequestForm
+                                resource={resource}
+                                onCancel={() => setRequestFormOpen(false)}
+                                onSuccess={(created) => {
+                                    setBorrowRequest(created);
+                                    setRequestFormOpen(false);
+                                }}
+                            />
+                        )}
                     </section>
                 </div>
             )}

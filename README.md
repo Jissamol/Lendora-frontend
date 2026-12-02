@@ -22,4 +22,11 @@ Resource routes:
 
 Discovery filters include category, condition, availability, approximate area, and sorting. Browser geolocation is optional; when granted, it is used in memory to request approximate distance sorting/filtering and is not written to the URL. Add only neighborhood-center coordinates to resource listings; precise coordinates are never returned to other users.
 
+Borrowing workflow:
+
+- Available resource details include an authenticated borrow-request form with requested dates, a lender message and optional purpose.
+- Borrower dashboards show submitted requests, current loans and request history; lender dashboards show incoming requests and active loans. Both dashboards also expose the other side of the workflow so an account can lend and borrow.
+- Request details are available at `/borrow-requests/:id`. Borrowers can cancel pending requests and request returns for active/overdue loans. Resource owners can approve or reject pending requests and confirm returns.
+- The frontend uses the shared authenticated Axios client and displays backend validation, availability and booking-conflict errors.
+
 Run `npm run build` and `npm run lint` to validate the frontend.

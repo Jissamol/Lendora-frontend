@@ -1,0 +1,447 @@
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import api from "../auth/api.js";
+import { EmptyState, StatusPill } from "../Portal/DashboardLayout.jsx";
+import "./Borrowing.css";
+
+const DASHBOARDS = {
+    borrower: "/borrower-portal",
+    lender: "/lender-portal",
+    admin: "/admin-portal",
+};
+const EMPTY_PAGE = { count: 0, results: [], next: null, previous: null };
+
+function getErrorMessage(error) {
+    const data = error.response?.data;
+    if (typeof data?.detail === "string") return data.detail;
+    if (data && typeof data === "object") {
+        const firstError = Object.values(data).flat(Infinity).find((value) => typeof value === "string");
+        if (firstError) return firstError;
+    }
+    return error.message || "Something went wrong. Please try again.";
+}
+
+function todayInputValue() {
+    const today = new Date();
+    const localDate = new Date(today.getTime() - today.getTimezoneOffset() * 60000);
+    return localDate.toISOString().slice(0, 10);
+}
+
+function minimumReturnDate(startDate) {
+    if (!startDate) return todayInputValue();
+    const date = new Date(`${startDate}T00:00:00`);
+    date.setDate(date.getDate() + 1);
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function formatRequestDate(value) {
+    return new Date(value).toLocaleString(undefined, {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+    });
+}
+
+export function BorrowRequestForm({ resource, onCancel, onSuccess }) {
+    const [form, setForm] = useState({
+        start_date: "",
+        expected_return_date: "",
+        message: "",
+        purpose: "",
+    });
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState("");
+
+    function updateField(event) {
+        const { name, value } = event.target;
+        setForm((current) => ({
+            ...current,
+            [name]: value,
+            ...(name === "start_date" && current.expected_return_date <= value
+                ? { expected_return_date: "" }
+                : {}),
+        }));
+    }
+
+    async function submitRequest(event) {
+        event.preventDefault();
+        setBusy(true);
+        setError("");
+        try {
+            const { data } = await api.post("/api/borrow-requests/", {
+                resource_id: resource.id,
+                ...form,
+            });
+            onSuccess(data);
+        } catch (requestError) {
+            setError(getErrorMessage(requestError));
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    return (
+        <form className="borrow-request-form" onSubmit={submitRequest}>
+            <h3>Request to borrow</h3>
+            <p className="borrow-form-resource">{resource.title} · {resource.category?.name}</p>
+            {error && <p className="borrow-notice error" role="alert">{error}</p>}
+            <label>
+                Requested start date
+                <input
+                    name="start_date"
+                    type="date"
+                    min={todayInputValue()}
+                    value={form.start_date}
+                    onChange={updateField}
+                    required
+                />
+            </label>
+            <label>
+                Expected return date
+                <input
+                    name="expected_return_date"
+                    type="date"
+                    min={minimumReturnDate(form.start_date)}
+                    value={form.expected_return_date}
+                    onChange={updateField}
+                    required
+                />
+            </label>
+            <label>
+                Message to the lender
+                <textarea
+                    name="message"
+                    rows="3"
+                    maxLength="1000"
+                    value={form.message}
+                    onChange={updateField}
+                    required
+                />
+            </label>
+            <label>
+                Borrowing purpose <span className="borrow-optional">(optional)</span>
+                <textarea
+                    name="purpose"
+                    rows="2"
+                    maxLength="500"
+                    value={form.purpose}
+                    onChange={updateField}
+                />
+            </label>
+            <div className="borrow-form-actions">
+                <button className="resource-button primary" type="submit" disabled={busy}>
+                    {busy ? "Sending request…" : "Send borrow request"}
+                </button>
+                <button className="resource-button secondary" type="button" onClick={onCancel} disabled={busy}>
+                    Cancel
+                </button>
+            </div>
+        </form>
+    );
+}
+
+export function BorrowRequestsPanel({ mode, group = "", title }) {
+    const [page, setPage] = useState(1);
+    const [result, setResult] = useState({ key: "", data: EMPTY_PAGE, error: "" });
+    const [actionError, setActionError] = useState("");
+    const [busyId, setBusyId] = useState(null);
+    const [refresh, setRefresh] = useState(0);
+    const endpoint = mode === "lender"
+        ? "/api/borrow-requests/incoming/"
+        : "/api/borrow-requests/";
+    const requestKey = `${endpoint}:${group}:${page}:${refresh}`;
+    const loading = result.key !== requestKey;
+    const data = loading ? EMPTY_PAGE : result.data;
+    const error = loading ? "" : result.error;
+
+    useEffect(() => {
+        let current = true;
+        api.get(endpoint, { params: { page, ...(group ? { group } : {}) } })
+            .then(({ data: response }) => {
+                if (current) setResult({ key: requestKey, data: response, error: "" });
+            })
+            .catch((requestError) => {
+                if (current) {
+                    setResult({
+                        key: requestKey,
+                        data: EMPTY_PAGE,
+                        error: getErrorMessage(requestError),
+                    });
+                }
+            });
+        return () => {
+            current = false;
+        };
+    }, [endpoint, group, page, refresh, requestKey]);
+
+    async function performAction(requestId, action) {
+        setBusyId(requestId);
+        setActionError("");
+        try {
+            await api.post(`/api/borrow-requests/${requestId}/${action}/`);
+            setRefresh((value) => value + 1);
+        } catch (requestError) {
+            setActionError(getErrorMessage(requestError));
+        } finally {
+            setBusyId(null);
+        }
+    }
+
+    if (loading) return <p className="borrow-loading" role="status">Loading borrow requests…</p>;
+    if (error) return <p className="borrow-notice error" role="alert">{error}</p>;
+
+    return (
+        <section className="borrow-requests">
+            {title && <h2>{title}</h2>}
+            {actionError && <p className="borrow-notice error" role="alert">{actionError}</p>}
+            {!data.results.length ? (
+                <EmptyState
+                    title={mode === "lender" ? "No requests in this view" : "No requests in this view"}
+                    detail={group === "loans"
+                        ? "Approved and active borrowings will appear here."
+                        : group === "history"
+                            ? "Completed, declined and cancelled requests will appear here."
+                            : "Requests will appear here when you submit one or a neighbor requests your resource."}
+                />
+            ) : (
+                <ul className="record-list borrow-record-list">
+                    {data.results.map((request) => (
+                        <BorrowRequestRow
+                            key={request.id}
+                            request={request}
+                            mode={mode}
+                            busy={busyId === request.id}
+                            onAction={performAction}
+                        />
+                    ))}
+                </ul>
+            )}
+            {(data.previous || data.next) && (
+                <div className="borrow-pagination">
+                    <span>{data.count} request{data.count === 1 ? "" : "s"}</span>
+                    <div className="row-actions">
+                        <button
+                            className="secondary-action"
+                            type="button"
+                            disabled={!data.previous}
+                            onClick={() => setPage((value) => Math.max(1, value - 1))}
+                        >
+                            Previous
+                        </button>
+                        <button
+                            className="secondary-action"
+                            type="button"
+                            disabled={!data.next}
+                            onClick={() => setPage((value) => value + 1)}
+                        >
+                            Next
+                        </button>
+                    </div>
+                </div>
+            )}
+        </section>
+    );
+}
+
+function BorrowRequestRow({ request, mode, busy, onAction }) {
+    const resource = request.resource;
+    const person = mode === "lender" ? request.borrower : request.lender;
+    const dateRange = `${request.start_date} – ${request.expected_return_date}`;
+
+    return (
+        <li className="borrow-record">
+            <div className="borrow-record-main">
+                <strong>{resource.title}</strong>
+                <p>{person?.name || "Lendora member"} · {resource.location}</p>
+                <p>Requested {formatRequestDate(request.created_at)} · Borrowing {dateRange}</p>
+                <p className="record-note">{request.message}</p>
+                {request.purpose && <p className="record-note">Purpose: {request.purpose}</p>}
+            </div>
+            <div className="borrow-record-actions">
+                <StatusPill status={request.status} />
+                <Link className="secondary-action" to={`/borrow-requests/${request.id}`}>Details</Link>
+                {mode === "lender" && request.status === "pending" && (
+                    <>
+                        <button
+                            className="primary-action"
+                            type="button"
+                            disabled={busy}
+                            onClick={() => onAction(request.id, "approve")}
+                        >
+                            Approve
+                        </button>
+                        <button
+                            className="danger-action"
+                            type="button"
+                            disabled={busy}
+                            onClick={() => onAction(request.id, "reject")}
+                        >
+                            Reject
+                        </button>
+                    </>
+                )}
+                {mode === "borrower" && request.status === "pending" && (
+                    <button
+                        className="danger-action"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => onAction(request.id, "cancel")}
+                    >
+                        Cancel request
+                    </button>
+                )}
+                {mode === "borrower" && ["active", "overdue"].includes(request.status) && (
+                    <button
+                        className="primary-action"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => onAction(request.id, "return")}
+                    >
+                        Request return
+                    </button>
+                )}
+                {mode === "lender" && request.status === "return_requested" && (
+                    <button
+                        className="primary-action"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => onAction(request.id, "complete")}
+                    >
+                        Confirm return
+                    </button>
+                )}
+            </div>
+        </li>
+    );
+}
+
+export function BorrowRequestDetails() {
+    const { id } = useParams();
+    const navigate = useNavigate();
+    const [request, setRequest] = useState(null);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
+    const [busy, setBusy] = useState(false);
+    const [notice, setNotice] = useState("");
+    const role = localStorage.getItem("userRole");
+    const dashboard = DASHBOARDS[role] || "/";
+
+    useEffect(() => {
+        let current = true;
+        api.get(`/api/borrow-requests/${id}/`)
+            .then(({ data }) => {
+                if (current) setRequest(data);
+            })
+            .catch((requestError) => {
+                if (current) setError(getErrorMessage(requestError));
+            })
+            .finally(() => {
+                if (current) setLoading(false);
+            });
+        return () => {
+            current = false;
+        };
+    }, [id]);
+
+    async function performAction(action) {
+        setBusy(true);
+        setError("");
+        setNotice("");
+        try {
+            const { data } = await api.post(`/api/borrow-requests/${id}/${action}/`);
+            setRequest(data);
+            setNotice("Borrow request updated.");
+        } catch (requestError) {
+            setError(getErrorMessage(requestError));
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    const lender = request?.viewer_is_lender;
+    const action = lender
+        ? request?.status === "pending"
+            ? ["approve", "reject"]
+            : request?.status === "return_requested"
+                ? ["complete"]
+                : []
+        : request?.viewer_is_borrower && request?.status === "pending"
+            ? ["cancel"]
+            : request?.viewer_is_borrower && ["active", "overdue"].includes(request?.status)
+                ? ["return"]
+                : [];
+    const actionLabels = {
+        approve: "Approve request",
+        reject: "Reject request",
+        cancel: "Cancel request",
+        return: "Request return",
+        complete: "Confirm return",
+    };
+
+    return (
+        <main className="borrow-page">
+            <header className="borrow-page-header">
+                <Link to="/" className="resource-brand">
+                    <span className="resource-brand-mark">L</span>
+                    Lendora
+                </Link>
+                <Link className="secondary-action" to={dashboard}>Dashboard</Link>
+            </header>
+            <section className="borrow-detail-card">
+                {loading ? (
+                    <p className="borrow-loading" role="status">Loading request details…</p>
+                ) : error && !request ? (
+                    <p className="borrow-notice error" role="alert">{error}</p>
+                ) : request && (
+                    <>
+                        <div className="borrow-detail-heading">
+                            <div>
+                                <p className="resource-kicker">Borrow request #{request.id}</p>
+                                <h1>{request.resource.title}</h1>
+                            </div>
+                            <StatusPill status={request.status} />
+                        </div>
+                        {error && <p className="borrow-notice error" role="alert">{error}</p>}
+                        {notice && <p className="borrow-notice success" role="status">{notice}</p>}
+                        <dl className="borrow-detail-facts">
+                            <div><dt>Category</dt><dd>{request.resource.category?.name}</dd></div>
+                            <div><dt>Area</dt><dd>{request.resource.location}</dd></div>
+                            <div><dt>Borrower</dt><dd>{request.borrower?.name || "Lendora member"}</dd></div>
+                            <div><dt>Lender</dt><dd>{request.lender?.name || "Lendora member"}</dd></div>
+                            <div><dt>Requested</dt><dd>{formatRequestDate(request.created_at)}</dd></div>
+                            <div><dt>Borrowing period</dt><dd>{request.start_date} – {request.expected_return_date}</dd></div>
+                        </dl>
+                        <section className="borrow-detail-message">
+                            <h2>Message to the lender</h2>
+                            <p>{request.message}</p>
+                            {request.purpose && <><h2>Borrowing purpose</h2><p>{request.purpose}</p></>}
+                        </section>
+                        <div className="borrow-detail-actions">
+                            {action.map((name) => (
+                                <button
+                                    key={name}
+                                    type="button"
+                                    disabled={busy}
+                                    className={name === "reject" || name === "cancel" ? "danger-action" : "primary-action"}
+                                    onClick={() => performAction(name)}
+                                >
+                                    {busy ? "Updating…" : actionLabels[name]}
+                                </button>
+                            ))}
+                            <Link className="secondary-action" to={`/resources/${request.resource.id}`}>
+                                View resource
+                            </Link>
+                            <button className="text-button" type="button" onClick={() => navigate(dashboard)}>
+                                Back to dashboard
+                            </button>
+                        </div>
+                    </>
+                )}
+            </section>
+        </main>
+    );
+}
+
+export default BorrowRequestsPanel;

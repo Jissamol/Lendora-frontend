@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { Compass, RotateCcw, ClipboardList } from "lucide-react";
+import { Compass, ClipboardCheck, ClipboardList, History, RotateCcw } from "lucide-react";
 import { Link } from "react-router-dom";
-import DashboardLayout, { EmptyState, StatusPill } from "./DashboardLayout.jsx";
-import { formatWhen, usePlatform } from "./platformStore.jsx";
+import { BorrowRequestsPanel } from "../Borrowing/Borrowing.jsx";
+import DashboardLayout from "./DashboardLayout.jsx";
 
 const NAV = [
     {
@@ -15,30 +15,35 @@ const NAV = [
     {
         id: "requests",
         label: "My requests",
-        title: "Track requests",
-        detail: "Follow each request from the first ask through approval.",
+        title: "My borrow requests",
+        detail: "Track requests, approvals, cancellations and decisions.",
         icon: ClipboardList,
     },
     {
         id: "returns",
-        label: "Returns",
-        title: "Return items",
-        detail: "Hand items back and let the lender confirm the return.",
+        label: "Current loans",
+        title: "Current borrowings",
+        detail: "Track active loans and request a return when the item is ready.",
         icon: RotateCcw,
+    },
+    {
+        id: "history",
+        label: "History",
+        title: "Borrowing history",
+        detail: "Review completed, cancelled and declined requests.",
+        icon: History,
+    },
+    {
+        id: "incoming",
+        label: "Incoming",
+        title: "Incoming borrow requests",
+        detail: "Manage requests for resources you have shared.",
+        icon: ClipboardCheck,
     },
 ];
 
 function BorrowerDashboard({ user, onLogout }) {
-    const platform = usePlatform();
     const [section, setSection] = useState("discover");
-    const myRequests = platform.requests.filter((request) => request.borrowerEmail === user.email);
-
-    function listingTitle(listingId) {
-        return platform.listings.find((listing) => listing.id === listingId)?.title || "Item";
-    }
-
-    const pendingCount = myRequests.filter((request) => request.status === "pending").length;
-    const toReturn = myRequests.filter((request) => ["approved", "returning"].includes(request.status)).length;
 
     return (
         <DashboardLayout
@@ -52,82 +57,29 @@ function BorrowerDashboard({ user, onLogout }) {
                 <section className="panel">
                     <h2>Explore community resources</h2>
                     <p className="dashboard-intro">
-                        Search real listings, filter by category and availability, and view item details.
-                        Borrow requests will be enabled when that feature is available.
+                        Search real listings, compare availability and send a borrowing request directly to a lender.
                     </p>
                     <Link className="primary-action" to="/resources">Browse available resources</Link>
-                    <div className="stat-grid dashboard-resource-stats">
-                        <button type="button" className="stat-card" onClick={() => setSection("requests")}>
-                            <span>Open requests</span>
-                            <strong>{pendingCount}</strong>
-                            <small>Waiting on a lender</small>
-                        </button>
-                        <button type="button" className="stat-card" onClick={() => setSection("returns")}>
-                            <span>To return</span>
-                            <strong>{toReturn}</strong>
-                            <small>Approved loans in your care</small>
-                        </button>
-                    </div>
                 </section>
             )}
-
             {section === "requests" && (
                 <section className="panel">
-                    {myRequests.length === 0 ? (
-                        <EmptyState
-                            title="You have not requested anything yet"
-                            detail="Discover a resource and send a request to the lender."
-                        />
-                    ) : (
-                        <ul className="record-list">
-                            {myRequests.map((request) => (
-                                <li key={request.id}>
-                                    <div>
-                                        <strong>{listingTitle(request.listingId)}</strong>
-                                        <p>Requested {formatWhen(request.requestedOn)}</p>
-                                        {request.note && <p className="record-note">{request.note}</p>}
-                                    </div>
-                                    <StatusPill status={request.status} />
-                                </li>
-                            ))}
-                        </ul>
-                    )}
+                    <BorrowRequestsPanel mode="borrower" title="All requests" />
                 </section>
             )}
-
             {section === "returns" && (
                 <section className="panel">
-                    {myRequests.filter((request) => ["approved", "returning", "returned"].includes(request.status)).length === 0 ? (
-                        <EmptyState
-                            title="Nothing to return"
-                            detail="Approved loans appear here so you can hand the item back."
-                        />
-                    ) : (
-                        <ul className="record-list">
-                            {myRequests
-                                .filter((request) => ["approved", "returning", "returned"].includes(request.status))
-                                .map((request) => (
-                                    <li key={request.id}>
-                                        <div>
-                                            <strong>{listingTitle(request.listingId)}</strong>
-                                            <p>Requested {formatWhen(request.requestedOn)}</p>
-                                        </div>
-                                        <div className="row-actions">
-                                            <StatusPill status={request.status} />
-                                            {request.status === "approved" && (
-                                                <button
-                                                    type="button"
-                                                    className="primary-action"
-                                                    onClick={() => platform.markReturning(request.id, user.name || "Borrower")}
-                                                >
-                                                    Mark returned
-                                                </button>
-                                            )}
-                                        </div>
-                                    </li>
-                                ))}
-                        </ul>
-                    )}
+                    <BorrowRequestsPanel mode="borrower" group="loans" title="Current loans" />
+                </section>
+            )}
+            {section === "history" && (
+                <section className="panel">
+                    <BorrowRequestsPanel mode="borrower" group="history" title="Request history" />
+                </section>
+            )}
+            {section === "incoming" && (
+                <section className="panel">
+                    <BorrowRequestsPanel mode="lender" title="Incoming requests" />
                 </section>
             )}
         </DashboardLayout>

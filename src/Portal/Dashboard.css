@@ -339,6 +339,7 @@
 }
 
 .status-pending,
+.status-overdue,
 .status-open,
 .status-returning {
     background: #fff4df;
@@ -347,7 +348,8 @@
 
 .status-approved,
 .status-active,
-.status-returned,
+.status-completed,
+.status-return_requested,
 .status-resolved,
 .status-reviewed {
     background: #e7f6ec;
@@ -355,6 +357,7 @@
 }
 
 .status-rejected,
+.status-cancelled,
 .status-suspended,
 .status-hidden {
     background: #f8ecea;
