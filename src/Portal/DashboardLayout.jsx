@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
-import { Compass, LogOut, PackagePlus, Tags } from "lucide-react";
+import { Bell, Compass, LogOut, PackagePlus, Tags } from "lucide-react";
+import { NotificationBell } from "../Notifications/Notifications.jsx";
 
 const ROLE_LABELS = {
     lender: "Lender",
@@ -70,6 +71,10 @@ function DashboardLayout({ user, items, section, onSection, onLogout, children }
                         <PackagePlus size={18} aria-hidden="true" />
                         My resources
                     </Link>
+                    <Link className="nav-item" to="/notifications">
+                        <Bell size={18} aria-hidden="true" />
+                        Notifications
+                    </Link>
                     {user.role === "admin" && (
                         <>
                             <Link className="nav-item" to="/admin/resources">
@@ -93,6 +98,7 @@ function DashboardLayout({ user, items, section, onSection, onLogout, children }
                         <p className="dashboard-intro">{current.detail}</p>
                     </div>
                     <div className="dashboard-user">
+                        <NotificationBell />
                         <div>
                             <strong>{user.name || user.email}</strong>
                             <span>{user.email}</span>
