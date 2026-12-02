@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import api, { API_URL } from "../auth/api.js";
 import { BorrowRequestForm } from "../Borrowing/Borrowing.jsx";
+import { ProfileReviewsSection } from "../Reviews/Reviews.jsx";
 import "./Resources.css";
 
 const EMPTY_PAGE = { count: 0, results: [] };
@@ -1299,7 +1300,14 @@ export function ResourceDetails() {
                                         : "Not specified"}
                                 </dd>
                             </div>
-                            <div><dt>Shared by</dt><dd>{resource.owner?.name || "Lendora member"}</dd></div>
+                            <div>
+                                <dt>Shared by</dt>
+                                <dd>
+                                    {resource.owner_profile_id
+                                        ? <Link to={`/profiles/${resource.owner_profile_id}`}>{resource.owner?.name}</Link>
+                                        : resource.owner?.name || "Lendora member"}
+                                </dd>
+                            </div>
                             <div><dt>Date added</dt><dd>{new Date(resource.created_at).toLocaleDateString()}</dd></div>
                         </dl>
                         {borrowRequest ? (
@@ -1335,6 +1343,9 @@ export function ResourceDetails() {
                                     setRequestFormOpen(false);
                                 }}
                             />
+                        )}
+                        {resource.owner_profile_id && (
+                            <ProfileReviewsSection userId={resource.owner_profile_id} compact />
                         )}
                     </section>
                 </div>

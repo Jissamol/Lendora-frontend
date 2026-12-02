@@ -1,0 +1,330 @@
+import { useEffect, useState } from "react";
+import { Star } from "lucide-react";
+import { Link, useParams } from "react-router-dom";
+import api from "../auth/api.js";
+import "./Reviews.css";
+
+function getErrorMessage(error) {
+    const data = error.response?.data;
+    if (typeof data?.detail === "string") return data.detail;
+    if (data && typeof data === "object") {
+        const firstError = Object.values(data).flat(Infinity).find((value) => typeof value === "string");
+        if (firstError) return firstError;
+    }
+    return error.message || "Something went wrong. Please try again.";
+}
+
+function formatReviewDate(value) {
+    return new Date(value).toLocaleDateString(undefined, {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+    });
+}
+
+export function RatingStars({ rating, interactive = false, onChange }) {
+    if (!interactive) {
+        const rounded = Math.round(Number(rating) || 0);
+        return (
+            <span className="review-stars" role="img" aria-label={`${rating || 0} out of 5 stars`}>
+                {[1, 2, 3, 4, 5].map((value) => (
+                    <Star
+                        key={value}
+                        size={16}
+                        fill={value <= rounded ? "currentColor" : "none"}
+                        aria-hidden="true"
+                    />
+                ))}
+            </span>
+        );
+    }
+
+    return (
+        <div className="review-star-picker" role="group" aria-label="Choose a rating">
+            {[1, 2, 3, 4, 5].map((value) => (
+                <button
+                    key={value}
+                    className={value <= rating ? "selected" : ""}
+                    type="button"
+                    aria-label={`${value} star${value === 1 ? "" : "s"}`}
+                    aria-pressed={rating === value}
+                    onClick={() => onChange(value)}
+                >
+                    <Star size={23} fill={value <= rating ? "currentColor" : "none"} aria-hidden="true" />
+                </button>
+            ))}
+        </div>
+    );
+}
+
+function ReviewReportForm({ reviewId, onCancel, onReported }) {
+    const [reason, setReason] = useState("");
+    const [details, setDetails] = useState("");
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState("");
+
+    async function submitReport(event) {
+        event.preventDefault();
+        setBusy(true);
+        setError("");
+        try {
+            await api.post(`/api/user-reviews/${reviewId}/reports/`, { reason, details });
+            onReported();
+        } catch (requestError) {
+            setError(getErrorMessage(requestError));
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    return (
+        <form className="review-report-form" onSubmit={submitReport}>
+            {error && <p className="review-error" role="alert">{error}</p>}
+            <label>
+                Reason
+                <input
+                    value={reason}
+                    onChange={(event) => setReason(event.target.value)}
+                    maxLength={160}
+                    required
+                />
+            </label>
+            <label>
+                Details <span>(optional)</span>
+                <textarea
+                    rows="2"
+                    value={details}
+                    onChange={(event) => setDetails(event.target.value)}
+                    maxLength={1000}
+                />
+            </label>
+            <div className="review-form-actions">
+                <button className="review-submit" type="submit" disabled={busy}>
+                    {busy ? "Sending…" : "Submit report"}
+                </button>
+                <button className="review-cancel" type="button" onClick={onCancel} disabled={busy}>
+                    Cancel
+                </button>
+            </div>
+        </form>
+    );
+}
+
+export function ReviewList({ reviews, allowReports = true }) {
+    const [reportingId, setReportingId] = useState(null);
+    const [reportedIds, setReportedIds] = useState([]);
+
+    if (!reviews?.length) {
+        return <p className="review-empty">No reviews yet.</p>;
+    }
+
+    return (
+        <ul className="review-list">
+            {reviews.map((review) => (
+                <li key={review.id}>
+                    <article className="review-card">
+                        <div className="review-card-heading">
+                            <Link to={`/profiles/${review.reviewer_id}`} className="review-author">
+                                {review.reviewer_name}
+                            </Link>
+                            <time dateTime={review.created_at}>{formatReviewDate(review.created_at)}</time>
+                        </div>
+                        <RatingStars rating={review.rating} />
+                        <p className="review-comment">{review.comment || "No written feedback."}</p>
+                        {allowReports && localStorage.getItem("accessToken") && (
+                            reportedIds.includes(review.id) ? (
+                                <span className="review-report-success" role="status">Report submitted</span>
+                            ) : reportingId === review.id ? (
+                                <ReviewReportForm
+                                    reviewId={review.id}
+                                    onCancel={() => setReportingId(null)}
+                                    onReported={() => {
+                                        setReportedIds((current) => [...current, review.id]);
+                                        setReportingId(null);
+                                    }}
+                                />
+                            ) : (
+                                <button
+                                    className="review-report-button"
+                                    type="button"
+                                    onClick={() => setReportingId(review.id)}
+                                >
+                                    Report review
+                                </button>
+                            )
+                        )}
+                    </article>
+                </li>
+            ))}
+        </ul>
+    );
+}
+
+export function ProfileReviewsSection({ userId, compact = false }) {
+    const [profile, setProfile] = useState(null);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
+
+    useEffect(() => {
+        let current = true;
+        api.get(`/api/profiles/${userId}/reviews/`)
+            .then(({ data }) => {
+                if (current) {
+                    setProfile(data);
+                    setError("");
+                }
+            })
+            .catch((requestError) => {
+                if (current) setError(getErrorMessage(requestError));
+            })
+            .finally(() => {
+                if (current) setLoading(false);
+            });
+        return () => {
+            current = false;
+        };
+    }, [userId]);
+
+    return (
+        <section className={`profile-reviews${compact ? " compact" : ""}`}>
+            {loading ? (
+                <p className="review-empty" role="status">Loading reviews…</p>
+            ) : error ? (
+                <p className="review-error" role="alert">{error}</p>
+            ) : profile ? (
+                <>
+                    <header className="profile-reviews-heading">
+                        <div>
+                            <p className="review-eyebrow">Community feedback</p>
+                            <h2>{compact ? "Lender reviews" : `Reviews for ${profile.user.name}`}</h2>
+                        </div>
+                        <div className="rating-summary">
+                            <RatingStars rating={profile.average_rating} />
+                            <strong>{profile.average_rating ?? "—"}</strong>
+                            <span>{profile.review_count} review{profile.review_count === 1 ? "" : "s"}</span>
+                        </div>
+                    </header>
+                    <ReviewList reviews={profile.reviews} />
+                    {compact && (
+                        <Link className="review-profile-link" to={`/profiles/${profile.user.id}`}>
+                            View profile and all recent reviews
+                        </Link>
+                    )}
+                </>
+            ) : null}
+        </section>
+    );
+}
+
+export function BorrowRequestReviewPanel({ requestId }) {
+    const [data, setData] = useState(null);
+    const [rating, setRating] = useState(0);
+    const [comment, setComment] = useState("");
+    const [loading, setLoading] = useState(true);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState("");
+    const [notice, setNotice] = useState("");
+
+    useEffect(() => {
+        let current = true;
+        api.get(`/api/borrow-requests/${requestId}/reviews/`)
+            .then(({ data: response }) => {
+                if (current) {
+                    setData(response);
+                    setError("");
+                }
+            })
+            .catch((requestError) => {
+                if (current) setError(getErrorMessage(requestError));
+            })
+            .finally(() => {
+                if (current) setLoading(false);
+            });
+        return () => {
+            current = false;
+        };
+    }, [requestId]);
+
+    async function submitReview(event) {
+        event.preventDefault();
+        if (!rating) {
+            setError("Choose a rating from 1 to 5 stars.");
+            return;
+        }
+        setBusy(true);
+        setError("");
+        setNotice("");
+        try {
+            await api.post(`/api/borrow-requests/${requestId}/reviews/`, { rating, comment });
+            const { data: response } = await api.get(`/api/borrow-requests/${requestId}/reviews/`);
+            setData(response);
+            setRating(0);
+            setComment("");
+            setNotice("Your review was submitted.");
+        } catch (requestError) {
+            setError(getErrorMessage(requestError));
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    return (
+        <section className="borrow-review-panel">
+            <header>
+                <p className="review-eyebrow">Completed borrowing</p>
+                <h2>Reviews</h2>
+                <p>Share feedback about {data?.reviewee_name || "the other member"}.</p>
+            </header>
+            {loading ? (
+                <p className="review-empty" role="status">Loading reviews…</p>
+            ) : error && !data ? (
+                <p className="review-error" role="alert">{error}</p>
+            ) : (
+                <>
+                    {error && <p className="review-error" role="alert">{error}</p>}
+                    {notice && <p className="review-success" role="status">{notice}</p>}
+                    {data?.can_review ? (
+                        <form className="user-review-form" onSubmit={submitReview}>
+                            <fieldset>
+                                <legend>Your rating</legend>
+                                <RatingStars rating={rating} interactive onChange={setRating} />
+                            </fieldset>
+                            <label>
+                                Written feedback <span>(optional)</span>
+                                <textarea
+                                    value={comment}
+                                    onChange={(event) => setComment(event.target.value)}
+                                    maxLength={2000}
+                                    rows="4"
+                                    placeholder="Share a helpful, respectful note."
+                                />
+                            </label>
+                            <button className="review-submit" type="submit" disabled={busy}>
+                                {busy ? "Submitting…" : "Submit review"}
+                            </button>
+                        </form>
+                    ) : data?.has_reviewed ? (
+                        <p className="review-success">You’ve already reviewed this borrowing.</p>
+                    ) : null}
+                    <ReviewList reviews={data?.results || []} />
+                </>
+            )}
+        </section>
+    );
+}
+
+export function UserProfilePage() {
+    const { id } = useParams();
+    return (
+        <main className="user-profile-page">
+            <header className="user-profile-topbar">
+                <Link to="/" className="resource-brand">
+                    <span className="resource-brand-mark">L</span>
+                    Lendora
+                </Link>
+                <Link className="review-profile-link" to="/resources">Browse resources</Link>
+            </header>
+            <ProfileReviewsSection userId={id} />
+        </main>
+    );
+}

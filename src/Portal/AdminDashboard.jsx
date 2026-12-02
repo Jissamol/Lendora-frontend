@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { Activity, Flag, LayoutDashboard, Package, Scale, Tags, Users } from "lucide-react";
+import { Activity, Flag, LayoutDashboard, Package, Scale, Star, Tags, Users } from "lucide-react";
 import { Link } from "react-router-dom";
 import DashboardLayout, { EmptyState, StatusPill } from "./DashboardLayout.jsx";
 import { formatWhen, usePlatform } from "./platformStore.jsx";
 import api from "../auth/api.js";
+import AdminReviewReports from "../Reviews/AdminReviewReports.jsx";
 
 const NAV = [
     {
@@ -40,6 +41,13 @@ const NAV = [
         title: "Reports",
         detail: "Read member reports and mark them reviewed.",
         icon: Flag,
+    },
+    {
+        id: "reviews",
+        label: "Review reports",
+        title: "Review moderation",
+        detail: "Review member feedback, act on reports, and keep ratings fair.",
+        icon: Star,
     },
     {
         id: "disputes",
@@ -202,6 +210,8 @@ function AdminDashboard({ user, onLogout }) {
                     )}
                 </section>
             )}
+
+            {section === "reviews" && <AdminReviewReports />}
 
             {section === "disputes" && (
                 <section className="panel">

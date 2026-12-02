@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import api from "../auth/api.js";
 import { EmptyState, StatusPill } from "../Portal/DashboardLayout.jsx";
+import { BorrowRequestReviewPanel } from "../Reviews/Reviews.jsx";
 import "./Borrowing.css";
 
 const DASHBOARDS = {
@@ -408,8 +409,16 @@ export function BorrowRequestDetails() {
                         <dl className="borrow-detail-facts">
                             <div><dt>Category</dt><dd>{request.resource.category?.name}</dd></div>
                             <div><dt>Area</dt><dd>{request.resource.location}</dd></div>
-                            <div><dt>Borrower</dt><dd>{request.borrower?.name || "Lendora member"}</dd></div>
-                            <div><dt>Lender</dt><dd>{request.lender?.name || "Lendora member"}</dd></div>
+                            <div><dt>Borrower</dt><dd>
+                                {request.borrower_profile_id
+                                    ? <Link to={`/profiles/${request.borrower_profile_id}`}>{request.borrower?.name}</Link>
+                                    : request.borrower?.name || "Lendora member"}
+                            </dd></div>
+                            <div><dt>Lender</dt><dd>
+                                {request.lender_profile_id
+                                    ? <Link to={`/profiles/${request.lender_profile_id}`}>{request.lender?.name}</Link>
+                                    : request.lender?.name || "Lendora member"}
+                            </dd></div>
                             <div><dt>Requested</dt><dd>{formatRequestDate(request.created_at)}</dd></div>
                             <div><dt>Borrowing period</dt><dd>{request.start_date} – {request.expected_return_date}</dd></div>
                         </dl>
@@ -437,6 +446,9 @@ export function BorrowRequestDetails() {
                                 Back to dashboard
                             </button>
                         </div>
+                        {request.status === "completed" && (
+                            <BorrowRequestReviewPanel requestId={request.id} />
+                        )}
                     </>
                 )}
             </section>
