@@ -1,273 +1,636 @@
-import { useEffect, useState } from "react";
-import { Activity, Flag, LayoutDashboard, Package, Scale, Star, Tags, Users } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import {
+    Activity,
+    Flag,
+    LayoutDashboard,
+    Package,
+    Scale,
+    Star,
+    Tags,
+    Users,
+} from "lucide-react";
 import { Link } from "react-router-dom";
-import DashboardLayout, { EmptyState, StatusPill } from "./DashboardLayout.jsx";
-import { formatWhen, usePlatform } from "./platformStore.jsx";
 import api from "../auth/api.js";
 import AdminReviewReports from "../Reviews/AdminReviewReports.jsx";
+import DashboardLayout, { EmptyState, StatusPill } from "./DashboardLayout.jsx";
 
 const NAV = [
-    {
-        id: "overview",
-        label: "Overview",
-        title: "Platform overview",
-        detail: "Watch users, listings, reports, disputes, and what is happening across Lendora.",
-        icon: LayoutDashboard,
-    },
-    {
-        id: "users",
-        label: "Users",
-        title: "Manage users",
-        detail: "Review members and suspend accounts that need a pause.",
-        icon: Users,
-    },
-    {
-        id: "listings",
-        label: "Listings",
-        title: "Manage listings",
-        detail: "Hide a listing or put it back in discovery.",
-        icon: Package,
-    },
-    {
-        id: "categories",
-        label: "Categories",
-        title: "Manage categories",
-        detail: "Keep the groups borrowers use when they browse.",
-        icon: Tags,
-    },
-    {
-        id: "reports",
-        label: "Reports",
-        title: "Reports",
-        detail: "Read member reports and mark them reviewed.",
-        icon: Flag,
-    },
-    {
-        id: "reviews",
-        label: "Review reports",
-        title: "Review moderation",
-        detail: "Review member feedback, act on reports, and keep ratings fair.",
-        icon: Star,
-    },
-    {
-        id: "disputes",
-        label: "Disputes",
-        title: "Disputes",
-        detail: "Follow disagreements between lenders and borrowers.",
-        icon: Scale,
-    },
-    {
-        id: "activity",
-        label: "Activity",
-        title: "Platform activity",
-        detail: "A running log of listings, requests, returns, and moderation.",
-        icon: Activity,
-    },
+    { id: "overview", label: "Overview", title: "Platform overview", detail: "Live community statistics, platform trends, and recent admin actions.", icon: LayoutDashboard },
+    { id: "users", label: "Users", title: "Manage users", detail: "Search member accounts, review activity, and manage account access.", icon: Users },
+    { id: "listings", label: "Listings", title: "Manage listings", detail: "Review all resource listings and manage availability or removal.", icon: Package },
+    { id: "categories", label: "Categories", title: "Manage categories", detail: "Review categories and the listings associated with each one.", icon: Tags },
+    { id: "reports", label: "Listing reports", title: "Reported listings", detail: "Review member reports and record moderation decisions.", icon: Flag },
+    { id: "reviews", label: "Review reports", title: "Review moderation", detail: "Review member feedback, act on reports, and keep ratings fair.", icon: Star },
+    { id: "disputes", label: "Disputes", title: "Borrowing disputes", detail: "Review condition and damage reports linked to borrowing transactions.", icon: Scale },
+    { id: "activity", label: "Admin activity", title: "Admin activity", detail: "Review recorded administrative actions.", icon: Activity },
 ];
 
+const EMPTY_PAGE = { count: 0, results: [] };
+const USER_STATUSES = [
+    { value: "", label: "All account states" },
+    { value: "active", label: "Active" },
+    { value: "suspended", label: "Suspended" },
+];
+const USER_ROLES = [
+    { value: "", label: "All roles" },
+    { value: "borrower", label: "Borrower" },
+    { value: "lender", label: "Lender" },
+    { value: "admin", label: "Admin" },
+];
+const REPORT_STATUSES = [
+    { value: "", label: "All report states" },
+    { value: "open", label: "Open" },
+    { value: "reviewed", label: "Reviewed" },
+    { value: "resolved", label: "Resolved" },
+    { value: "dismissed", label: "Dismissed" },
+];
+const DISPUTE_STATUSES = [
+    { value: "", label: "All dispute states" },
+    { value: "open", label: "Open" },
+    { value: "investigating", label: "Investigating" },
+    { value: "resolved", label: "Resolved" },
+    { value: "dismissed", label: "Dismissed" },
+];
+
+function getErrorMessage(error) {
+    const data = error.response?.data;
+    if (typeof data?.detail === "string") return data.detail;
+    if (data && typeof data === "object") {
+        const firstError = Object.values(data).flat(Infinity).find((value) => typeof value === "string");
+        if (firstError) return firstError;
+    }
+    return error.message || "The admin request failed. Please try again.";
+}
+
+function formatWhen(value) {
+    return value
+        ? new Date(value).toLocaleString(undefined, {
+            year: "numeric",
+            month: "short",
+            day: "numeric",
+            hour: "numeric",
+            minute: "2-digit",
+        })
+        : "Never";
+}
+
+function formatDate(value) {
+    return value ? new Date(value).toLocaleDateString() : "—";
+}
+
+function Pagination({ page, pageCount, onChange, label }) {
+    if (pageCount <= 1) return null;
+    return (
+        <nav className="admin-pagination" aria-label={`${label} pages`}>
+            <button type="button" disabled={page <= 1} onClick={() => onChange(page - 1)}>Previous</button>
+            <span>Page {page} of {pageCount}</span>
+            <button type="button" disabled={page >= pageCount} onClick={() => onChange(page + 1)}>Next</button>
+        </nav>
+    );
+}
+
+function BarChart({ title, items, valueKey, nameKey = "month", emptyMessage = "No records for this period." }) {
+    const maximum = Math.max(1, ...items.map((item) => Number(item[valueKey] || 0)));
+    return (
+        <section className="admin-chart panel" aria-label={title}>
+            <h2>{title}</h2>
+            {items.length === 0 ? (
+                <EmptyState title="No analytics yet" detail={emptyMessage} />
+            ) : (
+                <div className={`admin-chart-bars${items.length > 8 ? " monthly" : ""}`} role="img" aria-label={`${title} chart`}>
+                    {items.map((item, index) => {
+                        const value = Number(item[valueKey] || 0);
+                        const height = value ? Math.max(5, (value / maximum) * 100) : 2;
+                        const label = item[nameKey];
+                        return (
+                            <div className="admin-chart-column" key={`${label}-${index}`} title={`${label}: ${value}`}>
+                                <span className="admin-chart-value">{value}</span>
+                                <span className="admin-chart-track">
+                                    <span className="admin-chart-bar" style={{ height: `${height}%` }} />
+                                </span>
+                                <span className="admin-chart-label">{items.length > 8 ? label.slice(5) : label}</span>
+                            </div>
+                        );
+                    })}
+                </div>
+            )}
+        </section>
+    );
+}
+
 function AdminDashboard({ user, onLogout }) {
-    const platform = usePlatform();
     const [section, setSection] = useState("overview");
-    const [resourceCount, setResourceCount] = useState(null);
-    const [resourceError, setResourceError] = useState("");
-    const openReports = platform.reports.filter((report) => report.status === "open").length;
-    const openDisputes = platform.disputes.filter((dispute) => dispute.status === "open").length;
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
+    const [notice, setNotice] = useState("");
+    const [overview, setOverview] = useState(null);
+    const [activity, setActivity] = useState(EMPTY_PAGE);
+    const [users, setUsers] = useState(EMPTY_PAGE);
+    const [userSearch, setUserSearch] = useState("");
+    const [appliedUserSearch, setAppliedUserSearch] = useState("");
+    const [userRole, setUserRole] = useState("");
+    const [userStatus, setUserStatus] = useState("");
+    const [userPage, setUserPage] = useState(1);
+    const [reports, setReports] = useState(EMPTY_PAGE);
+    const [reportStatus, setReportStatus] = useState("open");
+    const [reportPage, setReportPage] = useState(1);
+    const [disputes, setDisputes] = useState(EMPTY_PAGE);
+    const [disputeStatus, setDisputeStatus] = useState("open");
+    const [disputePage, setDisputePage] = useState(1);
+    const [selectedUser, setSelectedUser] = useState(null);
+    const [userDetailLoading, setUserDetailLoading] = useState(false);
+    const [resolutions, setResolutions] = useState({});
+    const [busyId, setBusyId] = useState(null);
+    const [refresh, setRefresh] = useState(0);
+
+    const loadSection = useCallback(async () => {
+        setLoading(true);
+        setError("");
+        try {
+            if (section === "overview") {
+                const [overviewResponse, activityResponse] = await Promise.all([
+                    api.get("/api/admin/dashboard/"),
+                    api.get("/api/admin/activity/", { params: { page: 1 } }),
+                ]);
+                setOverview(overviewResponse.data);
+                setActivity(activityResponse.data);
+            } else if (section === "users") {
+                const { data } = await api.get("/api/admin/users/", {
+                    params: {
+                        page: userPage,
+                        search: appliedUserSearch || undefined,
+                        role: userRole || undefined,
+                        status: userStatus || undefined,
+                    },
+                });
+                setUsers(data);
+            } else if (section === "reports") {
+                const { data } = await api.get("/api/admin/resource-reports/", {
+                    params: { page: reportPage, status: reportStatus || undefined },
+                });
+                setReports(data);
+            } else if (section === "disputes") {
+                const { data } = await api.get("/api/admin/disputes/", {
+                    params: { page: disputePage, status: disputeStatus || undefined },
+                });
+                setDisputes(data);
+            } else if (section === "activity") {
+                const { data } = await api.get("/api/admin/activity/", { params: { page: 1 } });
+                setActivity(data);
+            }
+        } catch (requestError) {
+            setError(getErrorMessage(requestError));
+        } finally {
+            setLoading(false);
+        }
+    }, [
+        section,
+        appliedUserSearch,
+        userRole,
+        userStatus,
+        userPage,
+        reportStatus,
+        reportPage,
+        disputeStatus,
+        disputePage,
+    ]);
 
     useEffect(() => {
-        let active = true;
-        api.get("/api/resources/")
-            .then(({ data }) => {
-                if (active) setResourceCount(data.count);
-            })
-            .catch((error) => {
-                if (active) {
-                    setResourceCount(null);
-                    setResourceError(error.response?.data?.detail || "Unable to load resource totals.");
-                }
+        void Promise.resolve().then(loadSection);
+    }, [loadSection, refresh]);
+
+    function changeSection(nextSection) {
+        setNotice("");
+        setError("");
+        setSection(nextSection);
+    }
+
+    async function viewUser(userId) {
+        setSelectedUser(null);
+        setUserDetailLoading(true);
+        setError("");
+        try {
+            const { data } = await api.get(`/api/admin/users/${userId}/`);
+            setSelectedUser(data);
+        } catch (requestError) {
+            setError(getErrorMessage(requestError));
+        } finally {
+            setUserDetailLoading(false);
+        }
+    }
+
+    async function updateUserStatus(person) {
+        const suspend = person.is_active;
+        const action = suspend ? "suspend" : "reactivate";
+        const confirmation = suspend
+            ? `Suspend ${person.name}'s account? They will no longer be able to sign in.`
+            : `Reactivate ${person.name}'s account?`;
+        if (!window.confirm(confirmation)) return;
+        setBusyId(person.id);
+        setError("");
+        setNotice("");
+        try {
+            await api.post(`/api/admin/users/${person.id}/${action}/`, {});
+            setNotice(`${person.name}'s account was ${suspend ? "suspended" : "reactivated"}.`);
+            setRefresh((current) => current + 1);
+            if (selectedUser?.id === person.id) {
+                const { data } = await api.get(`/api/admin/users/${person.id}/`);
+                setSelectedUser(data);
+            }
+        } catch (requestError) {
+            setError(getErrorMessage(requestError));
+        } finally {
+            setBusyId(null);
+        }
+    }
+
+    async function updateReport(report, nextStatus) {
+        setBusyId(report.id);
+        setError("");
+        try {
+            await api.patch(`/api/admin/resource-reports/${report.id}/`, { status: nextStatus });
+            setNotice(`Listing report #${report.id} marked ${nextStatus}.`);
+            setRefresh((current) => current + 1);
+        } catch (requestError) {
+            setError(getErrorMessage(requestError));
+        } finally {
+            setBusyId(null);
+        }
+    }
+
+    async function updateDispute(dispute, nextStatus) {
+        const resolution = (resolutions[dispute.id] ?? dispute.resolution ?? "").trim();
+        if (nextStatus === "resolved" && !resolution) {
+            setError("Enter a resolution before marking a dispute resolved.");
+            return;
+        }
+        setBusyId(dispute.id);
+        setError("");
+        try {
+            await api.patch(`/api/admin/disputes/${dispute.id}/`, {
+                status: nextStatus,
+                resolution,
             });
-        return () => {
-            active = false;
-        };
-    }, []);
+            setNotice(`Dispute #${dispute.id} marked ${nextStatus}.`);
+            setRefresh((current) => current + 1);
+        } catch (requestError) {
+            setError(getErrorMessage(requestError));
+        } finally {
+            setBusyId(null);
+        }
+    }
+
+    const pageCount = (pageData) => Math.max(1, Math.ceil((pageData.count || 0) / 12));
+    const stats = overview?.stats || {};
+    const monthly = overview?.monthly || [];
+    const openReports = stats.open_listing_reports || 0;
+    const cards = [
+        { label: "Registered users", value: stats.total_users, sub: `${stats.active_users || 0} active`, section: "users", icon: Users },
+        { label: "Resources", value: stats.total_resources, sub: `${stats.available_resources || 0} available`, section: "listings", icon: Package },
+        { label: "Active borrowings", value: stats.active_borrowings, sub: `${stats.pending_requests || 0} requests pending`, section: "disputes", icon: Activity },
+        { label: "Overdue resources", value: stats.overdue_resources, sub: "Currently overdue", section: "disputes", icon: Scale },
+        { label: "Completed transactions", value: stats.completed_transactions, sub: "All-time completed", section: "disputes", icon: LayoutDashboard },
+        { label: "Reported listings", value: stats.reported_listings, sub: `${openReports} open reports`, section: "reports", icon: Flag },
+        { label: "Open disputes", value: stats.open_disputes, sub: "Open or investigating", section: "disputes", icon: Scale },
+    ];
 
     return (
         <DashboardLayout
             user={user}
             items={NAV}
             section={section}
-            onSection={setSection}
+            onSection={changeSection}
             onLogout={onLogout}
         >
-            {section === "overview" && (
+            {error && <p className="admin-message error" role="alert">{error}</p>}
+            {notice && <p className="admin-message success" role="status">{notice}</p>}
+            {loading ? (
+                <p className="admin-loading" role="status">Loading live community data…</p>
+            ) : (
                 <>
-                    {resourceError && <p className="banner" role="alert">{resourceError}</p>}
-                    <div className="stat-grid">
-                        <button type="button" className="stat-card" onClick={() => setSection("users")}>
-                            <span>Users</span>
-                            <strong>{platform.users.length}</strong>
-                            <small>{platform.users.filter((person) => person.status === "active").length} active</small>
-                        </button>
-                        <button type="button" className="stat-card" onClick={() => setSection("listings")}>
-                            <span>Listings</span>
-                            <strong>{resourceCount ?? "…"}</strong>
-                            <small>Manage community resources</small>
-                        </button>
-                        <button type="button" className="stat-card" onClick={() => setSection("reports")}>
-                            <span>Open reports</span>
-                            <strong>{openReports}</strong>
-                            <small>{platform.reports.length} filed</small>
-                        </button>
-                        <button type="button" className="stat-card" onClick={() => setSection("disputes")}>
-                            <span>Open disputes</span>
-                            <strong>{openDisputes}</strong>
-                            <small>{platform.disputes.length} total</small>
-                        </button>
-                    </div>
-                    <section className="panel">
-                        <div className="panel-heading">
-                            <h2>Recent activity</h2>
-                            <button type="button" className="text-button" onClick={() => setSection("activity")}>View log</button>
-                        </div>
-                        <ActivityList items={platform.activity.slice(0, 5)} />
-                    </section>
+                    {section === "overview" && (
+                        <>
+                            <div className="stat-grid admin-stat-grid">
+                                {cards.map(({ label, value, sub, section: targetSection, icon: Icon }) => (
+                                    <button
+                                        type="button"
+                                        className="stat-card"
+                                        key={label}
+                                        onClick={() => changeSection(targetSection)}
+                                    >
+                                        <span className="admin-stat-label"><Icon size={16} aria-hidden="true" />{label}</span>
+                                        <strong>{value ?? 0}</strong>
+                                        <small>{sub}</small>
+                                    </button>
+                                ))}
+                            </div>
+                            <div className="admin-analytics-grid">
+                                <BarChart title="Monthly user registrations" items={monthly} valueKey="registrations" />
+                                <BarChart title="Resource listing trends" items={monthly} valueKey="listings" />
+                                <BarChart title="Borrowing activity" items={monthly} valueKey="borrowing" />
+                                <BarChart title="Popular categories" items={overview?.popular_categories || []} valueKey="resource_count" nameKey="name" />
+                                <BarChart title="Completed transactions" items={monthly} valueKey="completed" />
+                                <BarChart title="Overdue resources by due month" items={monthly} valueKey="overdue" />
+                            </div>
+                            <ActivityList items={activity.results || []} title="Recent admin actions" />
+                        </>
+                    )}
+
+                    {section === "users" && (
+                        <>
+                            <form
+                                className="admin-filter-form panel"
+                                onSubmit={(event) => {
+                                    event.preventDefault();
+                                    setUserPage(1);
+                                    setAppliedUserSearch(userSearch.trim());
+                                    setRefresh((current) => current + 1);
+                                }}
+                            >
+                                <label>
+                                    <span>Search users</span>
+                                    <input
+                                        type="search"
+                                        value={userSearch}
+                                        maxLength="100"
+                                        onChange={(event) => setUserSearch(event.target.value)}
+                                        placeholder="Name, email, or username"
+                                    />
+                                </label>
+                                <label>
+                                    <span>Role</span>
+                                    <select value={userRole} onChange={(event) => { setUserRole(event.target.value); setUserPage(1); }}>
+                                        {USER_ROLES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                                    </select>
+                                </label>
+                                <label>
+                                    <span>Account</span>
+                                    <select value={userStatus} onChange={(event) => { setUserStatus(event.target.value); setUserPage(1); }}>
+                                        {USER_STATUSES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                                    </select>
+                                </label>
+                                <button className="primary-action" type="submit">Search</button>
+                            </form>
+                            <section className="panel">
+                                <div className="panel-heading">
+                                    <h2>Registered members</h2>
+                                    <span>{users.count} accounts</span>
+                                </div>
+                                {!users.results?.length ? (
+                                    <EmptyState title="No users found" detail="Try changing the search text or filters." />
+                                ) : (
+                                    <ul className="record-list admin-user-list">
+                                        {users.results.map((person) => (
+                                            <li key={person.id}>
+                                                <div>
+                                                    <strong>{person.name}</strong>
+                                                    <p>{person.email} · {person.role} · joined {formatDate(person.date_joined)}</p>
+                                                    <p className="record-note">
+                                                        {person.resource_count} resources · {person.borrow_request_count} borrower requests · {person.incoming_request_count} lender requests
+                                                    </p>
+                                                </div>
+                                                <div className="row-actions">
+                                                    <StatusPill status={person.is_active ? "active" : "suspended"} />
+                                                    <button className="secondary-action" type="button" onClick={() => viewUser(person.id)}>Activity</button>
+                                                    {person.id !== user.id && (
+                                                        <button
+                                                            className={person.is_active ? "danger-action" : "primary-action"}
+                                                            type="button"
+                                                            disabled={busyId === person.id}
+                                                            onClick={() => updateUserStatus(person)}
+                                                        >
+                                                            {person.is_active ? "Suspend" : "Reactivate"}
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
+                                <Pagination
+                                    page={userPage}
+                                    pageCount={pageCount(users)}
+                                    onChange={setUserPage}
+                                    label="User"
+                                />
+                            </section>
+                        </>
+                    )}
+
+                    {section === "listings" && (
+                        <section className="panel">
+                            <h2>Resource moderation</h2>
+                            <p className="dashboard-intro">The live resource manager supports search, category and availability filters, status updates, and listing removal. Changes to listings are recorded in the admin activity log.</p>
+                            <div className="admin-action-links">
+                                <Link className="primary-action" to="/admin/resources">Open all resource listings</Link>
+                                <Link className="secondary-action" to="/resources">View public discovery</Link>
+                            </div>
+                        </section>
+                    )}
+
+                    {section === "categories" && (
+                        <section className="panel">
+                            <h2>Resource categories</h2>
+                            <p className="dashboard-intro">Manage categories and see how many resources currently use each one. Categories with linked resources cannot be deleted.</p>
+                            <Link className="primary-action" to="/manage-categories">Open category manager</Link>
+                        </section>
+                    )}
+
+                    {section === "reports" && (
+                        <>
+                            <div className="admin-filter-form panel">
+                                <label>
+                                    <span>Report status</span>
+                                    <select value={reportStatus} onChange={(event) => { setReportStatus(event.target.value); setReportPage(1); }}>
+                                        {REPORT_STATUSES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                                    </select>
+                                </label>
+                            </div>
+                            <section className="panel">
+                                <div className="panel-heading">
+                                    <h2>Reported resource listings</h2>
+                                    <span>{reports.count} reports</span>
+                                </div>
+                                {!reports.results?.length ? (
+                                    <EmptyState title="No listing reports" detail="Reports matching this status will appear here." />
+                                ) : (
+                                    <ul className="record-list">
+                                        {reports.results.map((report) => (
+                                            <li key={report.id}>
+                                                <div className="admin-record-content">
+                                                    <div className="review-card-heading">
+                                                        <strong>{report.resource_title || report.resource?.title || "Removed listing"}</strong>
+                                                        <StatusPill status={report.status} />
+                                                    </div>
+                                                    <p>{report.reporter_name} · {formatWhen(report.created_at)}</p>
+                                                    <p className="record-note"><strong>{report.reason}</strong></p>
+                                                    {report.details && <p className="record-note">{report.details}</p>}
+                                                    {report.moderation_note && <p className="record-note">Admin note: {report.moderation_note}</p>}
+                                                    {report.resource && (
+                                                        <Link to={`/resources/${report.resource.id}`}>View reported listing</Link>
+                                                    )}
+                                                </div>
+                                                <div className="row-actions">
+                                                    {report.status === "open" && (
+                                                        <>
+                                                            <button className="secondary-action" type="button" disabled={busyId === report.id} onClick={() => updateReport(report, "reviewed")}>Mark reviewed</button>
+                                                            <button className="primary-action" type="button" disabled={busyId === report.id} onClick={() => updateReport(report, "resolved")}>Resolve report</button>
+                                                            <button className="danger-action" type="button" disabled={busyId === report.id} onClick={() => updateReport(report, "dismissed")}>Dismiss</button>
+                                                        </>
+                                                    )}
+                                                </div>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
+                                <Pagination page={reportPage} pageCount={pageCount(reports)} onChange={setReportPage} label="Report" />
+                            </section>
+                        </>
+                    )}
+
+                    {section === "reviews" && <AdminReviewReports />}
+
+                    {section === "disputes" && (
+                        <>
+                            <div className="admin-filter-form panel">
+                                <label>
+                                    <span>Dispute status</span>
+                                    <select value={disputeStatus} onChange={(event) => { setDisputeStatus(event.target.value); setDisputePage(1); }}>
+                                        {DISPUTE_STATUSES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                                    </select>
+                                </label>
+                            </div>
+                            <section className="panel">
+                                <div className="panel-heading">
+                                    <h2>Borrowing disputes and condition reports</h2>
+                                    <span>{disputes.count} reports</span>
+                                </div>
+                                {!disputes.results?.length ? (
+                                    <EmptyState title="No disputes" detail="Borrowers and lenders can submit condition or damage reports from a borrowing transaction." />
+                                ) : (
+                                    <ul className="record-list admin-dispute-list">
+                                        {disputes.results.map((dispute) => (
+                                            <li key={dispute.id}>
+                                                <div className="admin-record-content">
+                                                    <div className="review-card-heading">
+                                                        <strong>{dispute.subject}</strong>
+                                                        <StatusPill status={dispute.status} />
+                                                    </div>
+                                                    <p>
+                                                        <Link to={`/borrow-requests/${dispute.borrow_request_id}`}>Request #{dispute.borrow_request_id} · {dispute.resource_title}</Link>
+                                                        {" · "}{formatWhen(dispute.created_at)}
+                                                    </p>
+                                                    <p>{dispute.borrower_name} (borrower) · {dispute.lender_name} (lender)</p>
+                                                    <p className="record-note">{dispute.description}</p>
+                                                    <p className="record-note">
+                                                        Condition reported: {dispute.condition_before || "not provided"} → {dispute.condition_after || "not provided"}
+                                                    </p>
+                                                    {dispute.resolution && <p className="record-note">Resolution: {dispute.resolution}</p>}
+                                                    {!["resolved", "dismissed"].includes(dispute.status) && (
+                                                        <label className="admin-resolution-field">
+                                                            <span>Resolution note (required to resolve)</span>
+                                                            <textarea
+                                                                rows="2"
+                                                                maxLength="2000"
+                                                                value={resolutions[dispute.id] ?? dispute.resolution ?? ""}
+                                                                onChange={(event) => setResolutions((current) => ({ ...current, [dispute.id]: event.target.value }))}
+                                                            />
+                                                        </label>
+                                                    )}
+                                                </div>
+                                                <div className="row-actions">
+                                                    {!["resolved", "dismissed"].includes(dispute.status) && (
+                                                        <>
+                                                            {dispute.status === "open" && (
+                                                                <button className="secondary-action" type="button" disabled={busyId === dispute.id} onClick={() => updateDispute(dispute, "investigating")}>Investigate</button>
+                                                            )}
+                                                            <button className="primary-action" type="button" disabled={busyId === dispute.id} onClick={() => updateDispute(dispute, "resolved")}>Resolve</button>
+                                                            <button className="danger-action" type="button" disabled={busyId === dispute.id} onClick={() => updateDispute(dispute, "dismissed")}>Dismiss</button>
+                                                        </>
+                                                    )}
+                                                </div>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
+                                <Pagination page={disputePage} pageCount={pageCount(disputes)} onChange={setDisputePage} label="Dispute" />
+                            </section>
+                        </>
+                    )}
+
+                    {section === "activity" && (
+                        <ActivityList items={activity.results || []} title="Recorded admin actions" />
+                    )}
                 </>
             )}
 
-            {section === "users" && (
-                <section className="panel">
-                    <ul className="record-list">
-                        {platform.users.map((person) => (
-                            <li key={person.id}>
-                                <div>
-                                    <strong>{person.name}</strong>
-                                    <p>{person.email} · {person.role} · joined {person.joined}</p>
-                                </div>
-                                <div className="row-actions">
-                                    <StatusPill status={person.status} />
-                                    {person.email !== user.email && (
-                                        <button
-                                            type="button"
-                                            className={person.status === "active" ? "danger-action" : "primary-action"}
-                                            onClick={() => platform.setUserStatus(
-                                                person.email,
-                                                person.status === "active" ? "suspended" : "active",
-                                            )}
-                                        >
-                                            {person.status === "active" ? "Suspend" : "Restore"}
-                                        </button>
-                                    )}
-                                </div>
-                            </li>
-                        ))}
-                    </ul>
-                </section>
-            )}
-
-            {section === "listings" && (
-                <section className="panel">
-                    <h2>Community resources</h2>
-                    <p className="dashboard-intro">Review, update availability, or remove listings from the live resource database.</p>
-                    <Link className="primary-action" to="/admin/resources">Manage all resources</Link>
-                </section>
-            )}
-
-            {section === "categories" && (
-                <section className="panel">
-                    <h2>Resource categories</h2>
-                    <p className="dashboard-intro">Create, edit, or remove categories used by community resource listings.</p>
-                    <Link className="primary-action" to="/manage-categories">Manage categories</Link>
-                </section>
-            )}
-
-            {section === "reports" && (
-                <section className="panel">
-                    {platform.reports.length === 0 ? (
-                        <EmptyState title="No reports" detail="Member reports will collect here." />
-                    ) : (
-                        <ul className="record-list">
-                            {platform.reports.map((report) => (
-                                <li key={report.id}>
-                                    <div>
-                                        <strong>{report.subject}</strong>
-                                        <p>{report.reporter} reported {report.target} · {formatWhen(report.filedOn)}</p>
-                                        <p className="record-note">{report.reason}</p>
-                                    </div>
-                                    <div className="row-actions">
-                                        <StatusPill status={report.status} />
-                                        {report.status === "open" && (
-                                            <button
-                                                type="button"
-                                                className="primary-action"
-                                                onClick={() => platform.setReportStatus(report.id, "reviewed")}
-                                            >
-                                                Mark reviewed
-                                            </button>
-                                        )}
-                                    </div>
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-                </section>
-            )}
-
-            {section === "reviews" && <AdminReviewReports />}
-
-            {section === "disputes" && (
-                <section className="panel">
-                    {platform.disputes.length === 0 ? (
-                        <EmptyState title="No disputes" detail="Open disagreements between members will show up here." />
-                    ) : (
-                        <ul className="record-list">
-                            {platform.disputes.map((dispute) => (
-                                <li key={dispute.id}>
-                                    <div>
-                                        <strong>{dispute.subject}</strong>
-                                        <p>{dispute.parties} · {formatWhen(dispute.openedOn)}</p>
-                                        <p className="record-note">{dispute.summary}</p>
-                                    </div>
-                                    <div className="row-actions">
-                                        <StatusPill status={dispute.status} />
-                                        {dispute.status === "open" && (
-                                            <button
-                                                type="button"
-                                                className="primary-action"
-                                                onClick={() => platform.setDisputeStatus(dispute.id, "resolved")}
-                                            >
-                                                Mark resolved
-                                            </button>
-                                        )}
-                                    </div>
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-                </section>
-            )}
-
-            {section === "activity" && (
-                <section className="panel">
-                    <ActivityList items={platform.activity} />
-                </section>
+            {(selectedUser || userDetailLoading) && (
+                <div className="admin-modal-backdrop" role="presentation" onClick={() => { setSelectedUser(null); setUserDetailLoading(false); }}>
+                    <section
+                        className="panel admin-user-modal"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="admin-user-dialog-title"
+                        onClick={(event) => event.stopPropagation()}
+                    >
+                        <div className="panel-heading">
+                            <h2 id="admin-user-dialog-title">User activity</h2>
+                            <button className="text-button" type="button" onClick={() => setSelectedUser(null)}>Close</button>
+                        </div>
+                        {userDetailLoading ? (
+                            <p role="status">Loading member activity…</p>
+                        ) : selectedUser && (
+                            <>
+                                <p><strong>{selectedUser.name}</strong> · {selectedUser.email}</p>
+                                <p>{selectedUser.role} · {selectedUser.is_active ? "Active" : "Suspended"} · joined {formatDate(selectedUser.date_joined)} · last login {formatWhen(selectedUser.last_login)}</p>
+                                <h3>Recent resource listings</h3>
+                                {!selectedUser.recent_resources.length ? <p>No resource listings.</p> : (
+                                    <ul className="admin-detail-list">
+                                        {selectedUser.recent_resources.map((resource) => (
+                                            <li key={resource.id}>
+                                                <Link to={`/resources/${resource.id}`}>{resource.title}</Link>
+                                                <span>{resource.category} · {resource.availability_status} · {formatWhen(resource.created_at)}</span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
+                                <h3>Recent borrowing activity</h3>
+                                {!selectedUser.recent_borrow_requests.length ? <p>No borrowing requests.</p> : (
+                                    <ul className="admin-detail-list">
+                                        {selectedUser.recent_borrow_requests.map((request) => (
+                                            <li key={request.id}>
+                                                <Link to={`/borrow-requests/${request.id}`}>{request.resource_title}</Link>
+                                                <span>{request.participation} · {request.status} · {request.start_date}–{request.expected_return_date}</span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
+                            </>
+                        )}
+                    </section>
+                </div>
             )}
         </DashboardLayout>
     );
 }
 
-function ActivityList({ items }) {
-    if (items.length === 0) {
-        return <EmptyState title="No activity yet" detail="Listings, requests, and moderation will be recorded here." />;
-    }
-
+function ActivityList({ items, title }) {
     return (
-        <ul className="activity-list">
-            {items.map((item) => (
-                <li key={item.id}>
-                    <span>{item.text}</span>
-                    <time dateTime={item.at}>{formatWhen(item.at)}</time>
-                </li>
-            ))}
-        </ul>
+        <section className="panel admin-activity">
+            <h2>{title}</h2>
+            {!items.length ? (
+                <EmptyState title="No recorded admin activity" detail="Administrative account, listing, category, report, and dispute actions will be recorded here." />
+            ) : (
+                <ul className="activity-list">
+                    {items.map((item) => (
+                        <li key={item.id}>
+                            <span><strong>{item.actor_name || "Community admin"}</strong> · {item.summary}</span>
+                            <time dateTime={item.created_at}>{formatWhen(item.created_at)}</time>
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </section>
     );
 }
 

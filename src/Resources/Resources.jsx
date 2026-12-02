@@ -1561,7 +1561,8 @@ export function CategoryManager() {
                                 <>
                                     <div>
                                         <strong>{category.name}</strong>
-                                        <p>{category.description || "No description"}</p>
+                                        <p>{category.description || "No description"} · {category.resource_count ?? 0} resource{category.resource_count === 1 ? "" : "s"}</p>
+                                        <Link to={`/resources?category=${category.id}`}>View associated resources</Link>
                                     </div>
                                     <div className="resource-card-actions">
                                         <button

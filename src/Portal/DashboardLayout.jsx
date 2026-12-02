@@ -23,6 +23,7 @@ export function StatusPill({ status }) {
         open: "Open",
         reviewed: "Reviewed",
         resolved: "Resolved",
+        investigating: "Investigating",
     };
 
     return <span className={`status-pill status-${status}`}>{labels[status] || status}</span>;
