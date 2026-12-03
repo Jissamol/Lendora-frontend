@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { authFetch, logout } from "../auth/auth.js";
+import { LoadingState } from "../UI/Feedback.jsx";
 import AdminDashboard from "./AdminDashboard.jsx";
 import BorrowerDashboard from "./BorrowerDashboard.jsx";
 import LenderDashboard from "./LenderDashboard.jsx";
@@ -37,7 +38,7 @@ function Portal({ role }) {
     }
 
     if (!user) {
-        return <main className="portal-page"><p className="portal-loading">Loading your dashboard…</p></main>;
+        return <main className="portal-page"><LoadingState label="Loading your dashboard…" /></main>;
     }
 
     if (user.role !== role) {

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import api from "../auth/api.js";
+import { LoadingState } from "../UI/Feedback.jsx";
 import "./Reports.css";
 
 const CATEGORIES = [
@@ -317,7 +318,7 @@ export function MyReportsPage() {
                 {notice && <p className="report-message success" role="status">{notice}</p>}
                 {error && <p className="report-message error" role="alert">{error}</p>}
                 {loading ? (
-                    <p className="report-message" role="status">Loading your reports…</p>
+                    <LoadingState label="Loading your reports…" />
                 ) : !reports.results.length ? (
                     <section className="report-empty">
                         <strong>You have not submitted any reports</strong>

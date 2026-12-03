@@ -3,6 +3,7 @@ import { ArrowLeft, CalendarDays, Camera, MapPin, Pencil, UserRound } from "luci
 import { Link, useNavigate, useParams } from "react-router-dom";
 import api, { API_URL } from "../auth/api.js";
 import { ProfileReviewsSection } from "../Reviews/Reviews.jsx";
+import { LoadingState } from "../UI/Feedback.jsx";
 import "./Profile.css";
 
 const EMPTY_FORM = {
@@ -213,7 +214,7 @@ export function MyProfilePage() {
         return <main className="profile-page"><ProfileTopbar /><p className="profile-message error" role="alert">{error}</p></main>;
     }
     if (!profile) {
-        return <main className="profile-page"><ProfileTopbar /><p className="profile-message" role="status">Loading your profile…</p></main>;
+        return <main className="profile-page"><ProfileTopbar /><LoadingState label="Loading your profile…" /></main>;
     }
     return <main className="profile-page"><ProfilePage profile={profile} own /></main>;
 }
@@ -335,7 +336,7 @@ export function EditProfilePage() {
     }
 
     if (loading) {
-        return <main className="profile-page"><ProfileTopbar backTo="/my-profile" backLabel="My profile" /><p className="profile-message" role="status">Loading your profile…</p></main>;
+        return <main className="profile-page"><ProfileTopbar backTo="/my-profile" backLabel="My profile" /><LoadingState label="Loading your profile…" /></main>;
     }
     if (!profile) {
         return <main className="profile-page"><ProfileTopbar backTo="/my-profile" backLabel="My profile" /><p className="profile-message error" role="alert">{error || "Unable to load your profile."}</p></main>;
@@ -457,7 +458,7 @@ export function PublicUserProfilePage() {
     }, [id]);
 
     if (result.id !== id) {
-        return <main className="profile-page"><ProfileTopbar /><p className="profile-message" role="status">Loading member profile…</p></main>;
+        return <main className="profile-page"><ProfileTopbar /><LoadingState label="Loading member profile…" /></main>;
     }
     if (result.error || !result.profile) {
         return <main className="profile-page"><ProfileTopbar /><p className="profile-message error" role="alert">{result.error || "This profile could not be found."}</p></main>;

@@ -23,6 +23,8 @@ import {
 } from "../AI/AIComponents.jsx";
 import { BorrowRequestForm } from "../Borrowing/Borrowing.jsx";
 import { ProfileReviewsSection } from "../Reviews/Reviews.jsx";
+import { LoadingState, SkeletonGrid } from "../UI/Feedback.jsx";
+import { useConfirmDialog } from "../UI/useConfirmDialog.jsx";
 import "./Resources.css";
 
 const EMPTY_PAGE = { count: 0, results: [] };
@@ -750,7 +752,7 @@ export function ResourceBrowser() {
                             Use selected point
                         </button>
                     </div>
-                    <Suspense fallback={<p className="resource-loading" role="status">Loading map...</p>}>
+                    <Suspense fallback={<LoadingState label="Loading map…" />}>
                         <LocationPickerMap
                             origin={origin}
                             selected={selectedLocation}
@@ -781,7 +783,7 @@ export function ResourceBrowser() {
                 </button>
             </div>
             {loading ? (
-                <p className="resource-loading" role="status">Loading resources...</p>
+                <LoadingState label="Loading resources…" />
             ) : resources.results.length === 0 ? (
                 <div className="resource-empty">
                     <PackagePlus size={30} aria-hidden="true" />
@@ -802,7 +804,7 @@ export function ResourceBrowser() {
                             ))}
                         </div>
                     ) : (
-                        <Suspense fallback={<p className="resource-loading" role="status">Loading map...</p>}>
+                        <Suspense fallback={<LoadingState label="Loading map…" />}>
                             <ResourceMap resources={resources.results} origin={origin} />
                         </Suspense>
                     )}
@@ -837,6 +839,7 @@ export function ResourceFavorites() {
 function ResourceManager({ admin = false, favorites = false }) {
     const location = useLocation();
     const { categories, error: categoryError } = useCategories();
+    const { confirm, dialog } = useConfirmDialog();
     const [resources, setResources] = useState(EMPTY_PAGE);
     const [search, setSearch] = useState("");
     const [query, setQuery] = useState("");
@@ -888,7 +891,12 @@ function ResourceManager({ admin = false, favorites = false }) {
     }
 
     async function deleteResource(resource) {
-        if (!window.confirm(`Delete "${resource.title}"? This cannot be undone.`)) return;
+        if (!(await confirm({
+            title: "Delete this resource?",
+            message: `"${resource.title}" will be permanently removed. This cannot be undone.`,
+            confirmLabel: "Delete resource",
+            danger: true,
+        }))) return;
         try {
             await api.delete(`/api/resources/${resource.id}/`);
             setLoading(true);
@@ -977,7 +985,10 @@ function ResourceManager({ admin = false, favorites = false }) {
                 <p className="resource-notice success" role="status">{location.state.notice}</p>
             )}
             {loading ? (
-                <p className="resource-loading" role="status">Loading resources...</p>
+                <div role="status" aria-label="Loading resources">
+                    <span className="ui-visually-hidden">Loading resources...</span>
+                    <SkeletonGrid className="resource-grid" count={6} />
+                </div>
             ) : resources.results.length === 0 ? (
                 <div className="resource-empty">
                     <PackagePlus size={30} aria-hidden="true" />
@@ -1009,6 +1020,7 @@ function ResourceManager({ admin = false, favorites = false }) {
                     <Pagination page={page} pages={pages} onChange={(nextPage) => { setLoading(true); setPage(nextPage); }} />
                 </>
             )}
+            {dialog}
         </ResourceShell>
     );
 }
@@ -1147,7 +1159,7 @@ export function ResourceEditor() {
             description="Share a little detail so neighbors can find the right item for their needs."
         >
             {loading ? (
-                <p className="resource-loading" role="status">Loading resource details...</p>
+                <LoadingState label="Loading resource details…" />
             ) : (
                 <form className="resource-editor" onSubmit={submit}>
                     {(categoryError || error) && (
@@ -1385,7 +1397,7 @@ export function ResourceDetails() {
             )}
         >
             {loading ? (
-                <p className="resource-loading" role="status">Loading resource...</p>
+                <LoadingState label="Loading resource…" />
             ) : error ? (
                 <p className="resource-notice error" role="alert">{error}</p>
             ) : resource && (
@@ -1498,6 +1510,7 @@ export function ResourceDetails() {
 }
 
 export function CategoryManager() {
+    const { confirm, dialog } = useConfirmDialog();
     const [refresh, setRefresh] = useState(0);
     const { categories, error: categoryError } = useCategories(refresh);
     const [draft, setDraft] = useState({ name: "", description: "", image: null });
@@ -1546,7 +1559,12 @@ export function CategoryManager() {
     }
 
     async function deleteCategory(category) {
-        if (!window.confirm(`Delete the "${category.name}" category?`)) return;
+        if (!(await confirm({
+            title: "Delete this category?",
+            message: `Delete "${category.name}"? Resources associated with it may prevent deletion.`,
+            confirmLabel: "Delete category",
+            danger: true,
+        }))) return;
         setError("");
         try {
             await api.delete(`/api/categories/${category.id}/`);
@@ -1633,6 +1651,7 @@ export function CategoryManager() {
                     ))}
                 </section>
             </div>
+            {dialog}
         </ResourceShell>
     );
 }

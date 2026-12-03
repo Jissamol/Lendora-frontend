@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Star } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import api from "../auth/api.js";
+import { LoadingState } from "../UI/Feedback.jsx";
 import "./Reviews.css";
 
 function getErrorMessage(error) {
@@ -188,7 +189,7 @@ export function ProfileReviewsSection({ userId, compact = false }) {
     return (
         <section className={`profile-reviews${compact ? " compact" : ""}`}>
             {loading ? (
-                <p className="review-empty" role="status">Loading reviews…</p>
+                <LoadingState label="Loading reviews…" />
             ) : error ? (
                 <p className="review-error" role="alert">{error}</p>
             ) : profile ? (
@@ -276,7 +277,7 @@ export function BorrowRequestReviewPanel({ requestId }) {
                 <p>Share feedback about {data?.reviewee_name || "the other member"}.</p>
             </header>
             {loading ? (
-                <p className="review-empty" role="status">Loading reviews…</p>
+                <LoadingState label="Loading reviews…" />
             ) : error && !data ? (
                 <p className="review-error" role="alert">{error}</p>
             ) : (

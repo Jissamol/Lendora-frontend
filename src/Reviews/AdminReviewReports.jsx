@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import api from "../auth/api.js";
 import { EmptyState, StatusPill } from "../Portal/DashboardLayout.jsx";
+import { LoadingState } from "../UI/Feedback.jsx";
+import { useConfirmDialog } from "../UI/useConfirmDialog.jsx";
 import "./Reviews.css";
 
 function getErrorMessage(error) {
@@ -11,6 +13,7 @@ function getErrorMessage(error) {
 }
 
 export default function AdminReviewReports() {
+    const { confirm, dialog } = useConfirmDialog();
     const [reports, setReports] = useState([]);
     const [page, setPage] = useState(1);
     const [pages, setPages] = useState(1);
@@ -72,7 +75,12 @@ export default function AdminReviewReports() {
     }
 
     async function removeReview(report) {
-        if (!window.confirm("Permanently remove this review? This cannot be undone.")) return;
+        if (!(await confirm({
+            title: "Remove this review?",
+            message: "Permanently remove this review? This cannot be undone.",
+            confirmLabel: "Remove review",
+            danger: true,
+        }))) return;
         setBusyId(report.id);
         setError("");
         try {
@@ -85,9 +93,10 @@ export default function AdminReviewReports() {
         }
     }
 
-    if (loading) return <p className="review-empty" role="status">Loading reported reviews…</p>;
+    if (loading) return <LoadingState label="Loading reported reviews…" />;
 
     return (
+        <>
         <section className="panel admin-review-reports">
             <div className="panel-heading">
                 <h2>Reported member reviews</h2>
@@ -174,5 +183,7 @@ export default function AdminReviewReports() {
                 </nav>
             )}
         </section>
+        {dialog}
+        </>
     );
 }

@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import api from "../auth/api.js";
 import { EmptyState, StatusPill } from "../Portal/DashboardLayout.jsx";
 import { BorrowRequestReviewPanel } from "../Reviews/Reviews.jsx";
+import { LoadingState } from "../UI/Feedback.jsx";
 import "./Borrowing.css";
 
 const DASHBOARDS = {
@@ -190,7 +191,7 @@ export function BorrowRequestsPanel({ mode, group = "", title }) {
         }
     }
 
-    if (loading) return <p className="borrow-loading" role="status">Loading borrow requests…</p>;
+    if (loading) return <LoadingState label="Loading borrow requests…" />;
     if (error) return <p className="borrow-notice error" role="alert">{error}</p>;
 
     return (
@@ -427,7 +428,7 @@ export function BorrowRequestDetails() {
             </header>
             <section className="borrow-detail-card">
                 {loading ? (
-                    <p className="borrow-loading" role="status">Loading request details…</p>
+                    <LoadingState label="Loading request details…" />
                 ) : error && !request ? (
                     <p className="borrow-notice error" role="alert">{error}</p>
                 ) : request && (

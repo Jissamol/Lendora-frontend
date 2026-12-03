@@ -16,6 +16,23 @@ body {
     font-family: "Segoe UI", Arial, sans-serif;
 }
 
+html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 1rem;
+}
+
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 3px solid #176b43;
+    outline-offset: 3px;
+}
+
+button:disabled,
+input:disabled,
+select:disabled,
+textarea:disabled {
+    cursor: not-allowed;
+}
+
 a {
     color: inherit;
     text-decoration: none;

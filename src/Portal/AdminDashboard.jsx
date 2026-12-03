@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
     Activity,
     Flag,
@@ -13,6 +13,8 @@ import { Link } from "react-router-dom";
 import api from "../auth/api.js";
 import AdminReviewReports from "../Reviews/AdminReviewReports.jsx";
 import { EvidenceGallery } from "../Reports/Reports.jsx";
+import { LoadingState } from "../UI/Feedback.jsx";
+import { useConfirmDialog } from "../UI/useConfirmDialog.jsx";
 import DashboardLayout, { EmptyState, StatusPill } from "./DashboardLayout.jsx";
 
 const NAV = [
@@ -128,6 +130,7 @@ function BarChart({ title, items, valueKey, nameKey = "month", emptyMessage = "N
 }
 
 function AdminDashboard({ user, onLogout }) {
+    const { confirm, dialog } = useConfirmDialog();
     const [section, setSection] = useState("overview");
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
@@ -152,6 +155,7 @@ function AdminDashboard({ user, onLogout }) {
     const [disputePage, setDisputePage] = useState(1);
     const [selectedUser, setSelectedUser] = useState(null);
     const [userDetailLoading, setUserDetailLoading] = useState(false);
+    const userDialogTrigger = useRef(null);
     const [resolutions, setResolutions] = useState({});
     const [busyId, setBusyId] = useState(null);
     const [refresh, setRefresh] = useState(0);
@@ -222,6 +226,13 @@ function AdminDashboard({ user, onLogout }) {
         void Promise.resolve().then(loadSection);
     }, [loadSection, refresh]);
 
+    useEffect(() => {
+        if (!selectedUser && !userDetailLoading && userDialogTrigger.current instanceof HTMLElement) {
+            userDialogTrigger.current.focus();
+            userDialogTrigger.current = null;
+        }
+    }, [selectedUser, userDetailLoading]);
+
     function changeSection(nextSection) {
         setNotice("");
         setError("");
@@ -229,6 +240,7 @@ function AdminDashboard({ user, onLogout }) {
     }
 
     async function viewUser(userId) {
+        userDialogTrigger.current = document.activeElement;
         setSelectedUser(null);
         setUserDetailLoading(true);
         setError("");
@@ -248,7 +260,12 @@ function AdminDashboard({ user, onLogout }) {
         const confirmation = suspend
             ? `Suspend ${person.name}'s account? They will no longer be able to sign in.`
             : `Reactivate ${person.name}'s account?`;
-        if (!window.confirm(confirmation)) return;
+        if (!(await confirm({
+            title: `${suspend ? "Suspend" : "Reactivate"} this account?`,
+            message: confirmation,
+            confirmLabel: suspend ? "Suspend account" : "Reactivate account",
+            danger: suspend,
+        }))) return;
         setBusyId(person.id);
         setError("");
         setNotice("");
@@ -347,7 +364,7 @@ function AdminDashboard({ user, onLogout }) {
             {error && <p className="admin-message error" role="alert">{error}</p>}
             {notice && <p className="admin-message success" role="status">{notice}</p>}
             {loading ? (
-                <p className="admin-loading" role="status">Loading live community data…</p>
+                <LoadingState label="Loading live community data…" />
             ) : (
                 <>
                     {section === "overview" && (
@@ -726,6 +743,7 @@ function AdminDashboard({ user, onLogout }) {
                 </>
             )}
 
+            {dialog}
             {(selectedUser || userDetailLoading) && (
                 <div className="admin-modal-backdrop" role="presentation" onClick={() => { setSelectedUser(null); setUserDetailLoading(false); }}>
                     <section
@@ -734,13 +752,33 @@ function AdminDashboard({ user, onLogout }) {
                         aria-modal="true"
                         aria-labelledby="admin-user-dialog-title"
                         onClick={(event) => event.stopPropagation()}
+                        onKeyDown={(event) => {
+                            if (event.key === "Escape") {
+                                setSelectedUser(null);
+                                setUserDetailLoading(false);
+                                return;
+                            }
+                            if (event.key !== "Tab") return;
+                            const focusable = event.currentTarget.querySelectorAll(
+                                'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+                            );
+                            const first = focusable[0];
+                            const last = focusable[focusable.length - 1];
+                            if (event.shiftKey && document.activeElement === first) {
+                                event.preventDefault();
+                                last.focus();
+                            } else if (!event.shiftKey && document.activeElement === last) {
+                                event.preventDefault();
+                                first.focus();
+                            }
+                        }}
                     >
                         <div className="panel-heading">
                             <h2 id="admin-user-dialog-title">User activity</h2>
-                            <button className="text-button" type="button" onClick={() => setSelectedUser(null)}>Close</button>
+                            <button className="text-button" type="button" autoFocus onClick={() => setSelectedUser(null)}>Close</button>
                         </div>
                         {userDetailLoading ? (
-                            <p role="status">Loading member activity…</p>
+                            <LoadingState label="Loading member activity…" />
                         ) : selectedUser && (
                             <>
                                 <p><strong>{selectedUser.name}</strong> · {selectedUser.email}</p>
