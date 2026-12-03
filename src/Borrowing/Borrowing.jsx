@@ -294,6 +294,19 @@ function BorrowRequestRow({ request, mode, busy, onAction }) {
                         Cancel request
                     </button>
                 )}
+                {mode === "borrower"
+                    && request.status === "approved"
+                    && request.start_date <= todayInputValue()
+                    && request.expected_return_date >= todayInputValue() && (
+                        <button
+                            className="primary-action"
+                            type="button"
+                            disabled={busy}
+                            onClick={() => onAction(request.id, "start")}
+                        >
+                            Confirm collection
+                        </button>
+                    )}
                 {mode === "borrower" && ["active", "overdue"].includes(request.status) && (
                     <button
                         className="primary-action"
@@ -406,6 +419,11 @@ export function BorrowRequestDetails() {
                 : []
         : request?.viewer_is_borrower && request?.status === "pending"
             ? ["cancel"]
+            : request?.viewer_is_borrower
+                && request?.status === "approved"
+                && request?.start_date <= todayInputValue()
+                && request?.expected_return_date >= todayInputValue()
+                ? ["start"]
             : request?.viewer_is_borrower && ["active", "overdue"].includes(request?.status)
                 ? ["return"]
                 : [];
@@ -413,6 +431,7 @@ export function BorrowRequestDetails() {
         approve: "Approve request",
         reject: "Reject request",
         cancel: "Cancel request",
+        start: "Confirm collection",
         return: "Request return",
         complete: "Confirm return",
     };

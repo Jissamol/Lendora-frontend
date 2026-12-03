@@ -232,9 +232,35 @@ a {
     line-height: 1.1;
 }
 
+.hero-stat-skeleton {
+    display: inline-block;
+    width: 2.8em;
+    height: 1em;
+    border-radius: 4px;
+    background: #e4eee6;
+    vertical-align: middle;
+    animation: hero-stat-pulse 1.4s ease-in-out infinite;
+}
+
+.hero-stats-error {
+    margin: 10px 0 0;
+    color: #76553b;
+    font-size: 12px;
+}
+
+@keyframes hero-stat-pulse {
+    50% {
+        opacity: 0.45;
+    }
+}
+
 .hero-stats span {
     color: #718077;
     font-size: 12px;
+}
+
+.hero-stats .hero-stat-skeleton {
+    color: transparent;
 }
 
 .hero-media {
@@ -333,6 +359,12 @@ a {
         grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
         gap: 32px;
         padding: 52px 5%;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .hero-stat-skeleton {
+            animation: none;
+        }
     }
 
     .hero h1 {

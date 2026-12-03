@@ -1,9 +1,48 @@
 
+import { useEffect, useState } from "react";
 import Navbar from "./Navbar.jsx";
 import "./Home.css";
 import { Link } from "react-router-dom";
+import api from "../auth/api.js";
 
 function Home() {
+    const [communityStats, setCommunityStats] = useState(null);
+    const [statsError, setStatsError] = useState(false);
+
+    useEffect(() => {
+        let current = true;
+        api.get("/api/community/activity/")
+            .then(({ data }) => {
+                const stats = data?.stats;
+                const requiredStats = ["total_resources", "active_members", "completed_transactions"];
+                if (!stats || !requiredStats.every((key) => Number.isInteger(stats[key]))) {
+                    if (current) setStatsError(true);
+                    return;
+                }
+                if (current) setCommunityStats(stats);
+            })
+            .catch(() => {
+                if (current) setStatsError(true);
+            });
+        return () => {
+            current = false;
+        };
+    }, []);
+
+    function displayStat(key) {
+        if (statsError) return "—";
+        if (!communityStats) {
+            return <span className="hero-stat-skeleton" aria-hidden="true" />;
+        }
+        return new Intl.NumberFormat().format(communityStats[key]);
+    }
+
+    const statAriaLabel = statsError
+        ? "Community statistic unavailable"
+        : communityStats
+            ? undefined
+            : "Loading community statistics";
+
     return (
         <div className="home-page">
             <Navbar />
@@ -37,18 +76,23 @@ function Home() {
 
                         <div className="hero-stats">
                             <div>
-                                <strong>500+</strong>
+                                <strong aria-label={statAriaLabel}>{displayStat("total_resources")}</strong>
                                 <span>Resources</span>
                             </div>
                             <div>
-                                <strong>300+</strong>
+                                <strong aria-label={statAriaLabel}>{displayStat("active_members")}</strong>
                                 <span>Community members</span>
                             </div>
                             <div>
-                                <strong>100%</strong>
-                                <span>Sharing spirit</span>
+                                <strong aria-label={statAriaLabel}>{displayStat("completed_transactions")}</strong>
+                                <span>Completed borrowings</span>
                             </div>
                         </div>
+                        {statsError && (
+                            <p className="hero-stats-error" role="status">
+                                Community statistics are temporarily unavailable.
+                            </p>
+                        )}
                     </div>
 
                     <div className="hero-media">
