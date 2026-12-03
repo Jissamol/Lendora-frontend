@@ -17,6 +17,7 @@ import { BorrowRequestDetails } from './Borrowing/Borrowing.jsx'
 import { NotificationsPage } from './Notifications/Notifications.jsx'
 import { EditProfilePage, MyProfilePage, PublicUserProfilePage } from './Profile/Profile.jsx'
 import { MyReportsPage, SubmitReportPage } from './Reports/Reports.jsx'
+import CommunityDashboard from './Community/CommunityDashboard.jsx'
 
 function App() {
   return (
@@ -27,6 +28,7 @@ function App() {
         <Route path="/signup" element={<Signup />} />
         <Route path="/register" element={<Signup />} />
         <Route path="/resources" element={<ResourceBrowser />} />
+        <Route path="/community" element={<CommunityDashboard />} />
         <Route path="/favorites" element={<RequireResourceAuth><ResourceFavorites /></RequireResourceAuth>} />
         <Route path="/resources/new" element={<RequireResourceAuth><ResourceEditor /></RequireResourceAuth>} />
         <Route path="/resources/:id" element={<ResourceDetails />} />

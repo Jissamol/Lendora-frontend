@@ -97,6 +97,7 @@ function ResourceShell({ title, eyebrow, description, children, action }) {
                 </Link>
                 <nav aria-label="Resource navigation">
                     <Link to="/resources">Browse resources</Link>
+                    <Link to="/community">Community</Link>
                     {localStorage.getItem("accessToken") && <Link to="/my-resources">My resources</Link>}
                     {localStorage.getItem("accessToken") && <Link to="/favorites">Favorites</Link>}
                     {role === "admin" && <Link to="/manage-categories">Categories</Link>}
