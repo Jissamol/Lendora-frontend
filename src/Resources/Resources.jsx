@@ -134,7 +134,15 @@ function ResourceImage({ image, title, className = "" }) {
     return <img className={`resource-image ${className}`} src={src} alt={title} loading="lazy" decoding="async" />;
 }
 
-function ResourceCard({ resource, manage = false, onDelete, onAvailability, onToggleFavorite }) {
+function ResourceCard({
+    resource,
+    manage = false,
+    allowOwnerFavorite = false,
+    favoriteBusy = false,
+    onDelete,
+    onAvailability,
+    onToggleFavorite,
+}) {
     const image = resource.images?.[0]?.image;
     return (
         <article className="resource-tile">
@@ -164,11 +172,12 @@ function ResourceCard({ resource, manage = false, onDelete, onAvailability, onTo
                 </p>
                 <div className="resource-card-actions">
                     <Link className="resource-button secondary" to={`/resources/${resource.id}`}>View details</Link>
-                    {onToggleFavorite && (
+                    {onToggleFavorite && (!resource.is_owner || allowOwnerFavorite) && (
                         <button
                             className={`resource-icon-button favorite${resource.is_favorite ? " active" : ""}`}
                             type="button"
                             onClick={() => onToggleFavorite(resource)}
+                            disabled={favoriteBusy}
                             aria-label={resource.is_favorite ? `Remove ${resource.title} from favorites` : `Save ${resource.title} to favorites`}
                             aria-pressed={Boolean(resource.is_favorite)}
                         >
@@ -245,6 +254,7 @@ export function ResourceBrowser() {
     const [locating, setLocating] = useState(false);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
+    const [favoritePendingIds, setFavoritePendingIds] = useState([]);
     const apiFilters = new URLSearchParams(searchParams);
     apiFilters.delete("view");
     const filterKey = apiFilters.toString();
@@ -483,18 +493,29 @@ export function ResourceBrowser() {
             setError("Sign in to save resources to your favorites.");
             return;
         }
+        if (favoritePendingIds.includes(resource.id)) return;
+        const nextIsFavorite = !resource.is_favorite;
+        setFavoritePendingIds((current) => [...current, resource.id]);
+        setResources((current) => ({
+            ...current,
+            results: current.results.map((item) => (
+                item.id === resource.id ? { ...item, is_favorite: nextIsFavorite } : item
+            )),
+        }));
         setError("");
         try {
-            const action = resource.is_favorite ? "delete" : "post";
-            await api[action](`/api/resources/${resource.id}/favorite/`);
+            const action = nextIsFavorite ? "post" : "delete";
+            await api[action](`/api/favourites/${resource.id}/`);
+        } catch (requestError) {
             setResources((current) => ({
                 ...current,
                 results: current.results.map((item) => (
-                    item.id === resource.id ? { ...item, is_favorite: !resource.is_favorite } : item
+                    item.id === resource.id ? { ...item, is_favorite: resource.is_favorite } : item
                 )),
             }));
-        } catch (requestError) {
             setError(getErrorMessage(requestError));
+        } finally {
+            setFavoritePendingIds((current) => current.filter((id) => id !== resource.id));
         }
     }
 
@@ -775,6 +796,7 @@ export function ResourceBrowser() {
                                     key={resource.id}
                                     resource={resource}
                                     onToggleFavorite={toggleFavorite}
+                                    favoriteBusy={favoritePendingIds.includes(resource.id)}
                                 />
                             ))}
                         </div>
@@ -823,6 +845,7 @@ function ResourceManager({ admin = false, favorites = false }) {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     const [refresh, setRefresh] = useState(0);
+    const [favoriteRemovalPending, setFavoriteRemovalPending] = useState(false);
 
     useEffect(() => {
         let active = true;
@@ -833,7 +856,7 @@ function ResourceManager({ admin = false, favorites = false }) {
         const endpoint = admin
             ? "/api/resources/"
             : favorites
-                ? "/api/resources/favorites/"
+                ? "/api/favourites/"
                 : "/api/resources/my-resources/";
         api.get(endpoint, { params })
             .then(({ data }) => {
@@ -875,12 +898,22 @@ function ResourceManager({ admin = false, favorites = false }) {
     }
 
     async function removeFavorite(resource) {
+        if (favoriteRemovalPending) return;
+        const previousResources = resources;
+        setFavoriteRemovalPending(true);
+        setError("");
+        setResources((current) => ({
+            ...current,
+            count: Math.max(0, current.count - 1),
+            results: current.results.filter((item) => item.id !== resource.id),
+        }));
         try {
-            await api.delete(`/api/resources/${resource.id}/favorite/`);
-            setLoading(true);
-            setRefresh((current) => current + 1);
+            await api.delete(`/api/favourites/${resource.id}/`);
         } catch (requestError) {
+            setResources(previousResources);
             setError(getErrorMessage(requestError));
+        } finally {
+            setFavoriteRemovalPending(false);
         }
     }
 
@@ -899,7 +932,7 @@ function ResourceManager({ admin = false, favorites = false }) {
             description={admin
                 ? "Review and update resource listings shared across the community."
                 : favorites
-                    ? "The available community resources you have saved."
+                    ? "The community resources you have saved, including items that may no longer be available."
                     : "Keep your listings current so neighbors know what they can borrow."}
             action={!admin && !favorites && (
                 <Link className="resource-button primary" to="/resources/new">
@@ -964,6 +997,8 @@ function ResourceManager({ admin = false, favorites = false }) {
                                 key={resource.id}
                                 resource={resource}
                                 manage={!favorites}
+                                allowOwnerFavorite={favorites}
+                                favoriteBusy={favoriteRemovalPending}
                                 onToggleFavorite={favorites ? removeFavorite : undefined}
                                 onDelete={deleteResource}
                                 onAvailability={changeAvailability}
@@ -1280,6 +1315,7 @@ export function ResourceDetails() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     const [favoriteError, setFavoriteError] = useState("");
+    const [favoritePending, setFavoritePending] = useState(false);
     const [requestFormOpen, setRequestFormOpen] = useState(false);
     const [borrowRequest, setBorrowRequest] = useState(null);
     useEffect(() => {
@@ -1304,13 +1340,19 @@ export function ResourceDetails() {
             setFavoriteError("Sign in to save resources to your favorites.");
             return;
         }
+        if (favoritePending) return;
+        const wasFavorite = resource.is_favorite;
+        setFavoritePending(true);
+        setResource((current) => ({ ...current, is_favorite: !wasFavorite }));
+        setFavoriteError("");
         try {
-            const action = resource.is_favorite ? "delete" : "post";
-            await api[action](`/api/resources/${resource.id}/favorite/`);
-            setResource((current) => ({ ...current, is_favorite: !current.is_favorite }));
-            setFavoriteError("");
+            const action = wasFavorite ? "delete" : "post";
+            await api[action](`/api/favourites/${resource.id}/`);
         } catch (requestError) {
+            setResource((current) => ({ ...current, is_favorite: wasFavorite }));
             setFavoriteError(getErrorMessage(requestError));
+        } finally {
+            setFavoritePending(false);
         }
     }
 
@@ -1323,15 +1365,18 @@ export function ResourceDetails() {
             description="A closer look at a resource shared with the Lendora community."
             action={resource && (
                 <div className="resource-detail-actions">
-                    <button
-                        className={`resource-button secondary${resource.is_favorite ? " favorite-active" : ""}`}
-                        type="button"
-                        onClick={toggleFavorite}
-                        aria-pressed={Boolean(resource.is_favorite)}
-                    >
-                        <Heart size={17} fill={resource.is_favorite ? "currentColor" : "none"} aria-hidden="true" />
-                        {resource.is_favorite ? "Saved" : "Save"}
-                    </button>
+                    {!resource.is_owner && (
+                        <button
+                            className={`resource-button secondary${resource.is_favorite ? " favorite-active" : ""}`}
+                            type="button"
+                            onClick={toggleFavorite}
+                            disabled={favoritePending}
+                            aria-pressed={Boolean(resource.is_favorite)}
+                        >
+                            <Heart size={17} fill={resource.is_favorite ? "currentColor" : "none"} aria-hidden="true" />
+                            {favoritePending ? "Saving…" : resource.is_favorite ? "Saved" : "Save"}
+                        </button>
+                    )}
                     {localStorage.getItem("accessToken") && (
                         <Link className="resource-button secondary" to={`/resources/${resource.id}/edit`}>Edit resource</Link>
                     )}
