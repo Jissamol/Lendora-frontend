@@ -20,7 +20,11 @@ Resource routes:
 - `/admin/resources` — administer all listings
 - `/manage-categories` — administer resource categories
 
-Discovery filters include category, condition, availability, approximate area, and sorting. Browser geolocation is optional; when granted, it is used in memory to request approximate distance sorting/filtering and is not written to the URL. Add only neighborhood-center coordinates to resource listings; precise coordinates are never returned to other users.
+Discovery includes category, availability, area, city/state, and nearby-radius filters (1, 5, 10, 25 km or a custom radius), distance sorting, and list/map views. OpenStreetMap tiles and React Leaflet display nearby listings with images and availability previews. Users can pick a point on the map or enter coordinates manually; browser geolocation is optional and permission is requested only after the user activates it. A saved preferred location is private to the signed-in account; the selected viewer location is otherwise kept in memory and is not written to the URL.
+
+Resource coordinates should represent a neighborhood center, never a home address. Exact resource coordinates are available only to the owner/admin; public map coordinates are rounded to two decimal places. City/state and an approximate area can be displayed publicly. Listings without coordinates remain visible in list view but have no map marker.
+
+Map tiles use the OpenStreetMap tile service with attribution. This implementation does not call Nominatim; review the OSM tile usage policy and choose an appropriate provider before operating at significant traffic levels.
 
 Borrowing workflow:
 

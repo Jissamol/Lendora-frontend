@@ -4,7 +4,6 @@ import { authFetch, logout } from "../auth/auth.js";
 import AdminDashboard from "./AdminDashboard.jsx";
 import BorrowerDashboard from "./BorrowerDashboard.jsx";
 import LenderDashboard from "./LenderDashboard.jsx";
-import { PlatformProvider } from "./platformStore.jsx";
 import "./Portal.css";
 import "./Dashboard.css";
 
@@ -56,11 +55,7 @@ function Portal({ role }) {
         admin: AdminDashboard,
     }[role];
 
-    return (
-        <PlatformProvider>
-            <Dashboard user={user} onLogout={handleLogout} />
-        </PlatformProvider>
-    );
+    return <Dashboard user={user} onLogout={handleLogout} />;
 }
 
 export default Portal;

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import api from "../auth/api.js";
 import { EmptyState, StatusPill } from "../Portal/DashboardLayout.jsx";
+import { BorrowRequestReviewPanel } from "../Reviews/Reviews.jsx";
 import "./Borrowing.css";
 
 const DASHBOARDS = {
@@ -325,6 +326,15 @@ export function BorrowRequestDetails() {
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
     const [notice, setNotice] = useState("");
+    const [disputeData, setDisputeData] = useState({ results: [], can_report: false });
+    const [disputeDraft, setDisputeDraft] = useState({
+        subject: "",
+        description: "",
+        condition_before: "",
+        condition_after: "",
+    });
+    const [disputeBusy, setDisputeBusy] = useState(false);
+    const [disputeError, setDisputeError] = useState("");
     const role = localStorage.getItem("userRole");
     const dashboard = DASHBOARDS[role] || "/";
 
@@ -332,7 +342,16 @@ export function BorrowRequestDetails() {
         let current = true;
         api.get(`/api/borrow-requests/${id}/`)
             .then(({ data }) => {
-                if (current) setRequest(data);
+                if (!current) return null;
+                setRequest(data);
+                setDisputeDraft((draft) => ({
+                    ...draft,
+                    condition_before: draft.condition_before || data.resource.condition,
+                }));
+                return api.get(`/api/borrow-requests/${id}/disputes/`);
+            })
+            .then((response) => {
+                if (current && response) setDisputeData(response.data);
             })
             .catch((requestError) => {
                 if (current) setError(getErrorMessage(requestError));
@@ -357,6 +376,23 @@ export function BorrowRequestDetails() {
             setError(getErrorMessage(requestError));
         } finally {
             setBusy(false);
+        }
+    }
+
+    async function submitDispute(event) {
+        event.preventDefault();
+        setDisputeBusy(true);
+        setDisputeError("");
+        setNotice("");
+        try {
+            await api.post(`/api/borrow-requests/${id}/disputes/`, disputeDraft);
+            const { data } = await api.get(`/api/borrow-requests/${id}/disputes/`);
+            setDisputeData(data);
+            setNotice("Condition or damage report submitted.");
+        } catch (requestError) {
+            setDisputeError(getErrorMessage(requestError));
+        } finally {
+            setDisputeBusy(false);
         }
     }
 
@@ -408,8 +444,16 @@ export function BorrowRequestDetails() {
                         <dl className="borrow-detail-facts">
                             <div><dt>Category</dt><dd>{request.resource.category?.name}</dd></div>
                             <div><dt>Area</dt><dd>{request.resource.location}</dd></div>
-                            <div><dt>Borrower</dt><dd>{request.borrower?.name || "Lendora member"}</dd></div>
-                            <div><dt>Lender</dt><dd>{request.lender?.name || "Lendora member"}</dd></div>
+                            <div><dt>Borrower</dt><dd>
+                                {request.borrower_profile_id
+                                    ? <Link to={`/profiles/${request.borrower_profile_id}`}>{request.borrower?.name}</Link>
+                                    : request.borrower?.name || "Lendora member"}
+                            </dd></div>
+                            <div><dt>Lender</dt><dd>
+                                {request.lender_profile_id
+                                    ? <Link to={`/profiles/${request.lender_profile_id}`}>{request.lender?.name}</Link>
+                                    : request.lender?.name || "Lendora member"}
+                            </dd></div>
                             <div><dt>Requested</dt><dd>{formatRequestDate(request.created_at)}</dd></div>
                             <div><dt>Borrowing period</dt><dd>{request.start_date} – {request.expected_return_date}</dd></div>
                         </dl>
@@ -437,6 +481,86 @@ export function BorrowRequestDetails() {
                                 Back to dashboard
                             </button>
                         </div>
+                        {request.status === "completed" && (request.viewer_is_lender || request.viewer_is_borrower) && (
+                            <BorrowRequestReviewPanel requestId={request.id} />
+                        )}
+                        <section className="borrow-disputes">
+                            <h2>Condition and damage reports</h2>
+                            <p>Report an issue related to this transaction. Only you and the other transaction participant can view it; community admins can review it.</p>
+                            {disputeError && <p className="borrow-notice error" role="alert">{disputeError}</p>}
+                            {disputeData.results.map((dispute) => (
+                                <article className="borrow-dispute-card" key={dispute.id}>
+                                    <div className="borrow-dispute-heading">
+                                        <strong>{dispute.subject}</strong>
+                                        <StatusPill status={dispute.status} />
+                                    </div>
+                                    <p>{dispute.description}</p>
+                                    <small>
+                                        Condition: {dispute.condition_before || "not provided"} → {dispute.condition_after || "not provided"}
+                                    </small>
+                                    {dispute.resolution && <p><strong>Admin resolution:</strong> {dispute.resolution}</p>}
+                                </article>
+                            ))}
+                            {disputeData.can_report && (
+                                <form className="borrow-dispute-form" onSubmit={submitDispute}>
+                                    <h3>Report an issue</h3>
+                                    <label>
+                                        <span>Subject</span>
+                                        <input
+                                            maxLength="160"
+                                            value={disputeDraft.subject}
+                                            onChange={(event) => setDisputeDraft((draft) => ({ ...draft, subject: event.target.value }))}
+                                            required
+                                        />
+                                    </label>
+                                    <label>
+                                        <span>Details</span>
+                                        <textarea
+                                            rows="4"
+                                            maxLength="2000"
+                                            value={disputeDraft.description}
+                                            onChange={(event) => setDisputeDraft((draft) => ({ ...draft, description: event.target.value }))}
+                                            required
+                                        />
+                                    </label>
+                                    <div className="borrow-dispute-condition-fields">
+                                        <label>
+                                            <span>Condition before borrowing</span>
+                                            <select
+                                                value={disputeDraft.condition_before}
+                                                onChange={(event) => setDisputeDraft((draft) => ({ ...draft, condition_before: event.target.value }))}
+                                            >
+                                                <option value="">Not provided</option>
+                                                <option value="new">New</option>
+                                                <option value="like_new">Like new</option>
+                                                <option value="good">Good</option>
+                                                <option value="fair">Fair</option>
+                                                <option value="damaged">Damaged</option>
+                                                <option value="missing">Missing</option>
+                                            </select>
+                                        </label>
+                                        <label>
+                                            <span>Condition after borrowing</span>
+                                            <select
+                                                value={disputeDraft.condition_after}
+                                                onChange={(event) => setDisputeDraft((draft) => ({ ...draft, condition_after: event.target.value }))}
+                                            >
+                                                <option value="">Not provided</option>
+                                                <option value="new">New</option>
+                                                <option value="like_new">Like new</option>
+                                                <option value="good">Good</option>
+                                                <option value="fair">Fair</option>
+                                                <option value="damaged">Damaged</option>
+                                                <option value="missing">Missing</option>
+                                            </select>
+                                        </label>
+                                    </div>
+                                    <button className="primary-action" type="submit" disabled={disputeBusy}>
+                                        {disputeBusy ? "Submitting…" : "Submit report"}
+                                    </button>
+                                </form>
+                            )}
+                        </section>
                     </>
                 )}
             </section>
