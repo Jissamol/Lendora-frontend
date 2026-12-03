@@ -15,7 +15,7 @@ import {
 } from './Resources/Resources.jsx'
 import { BorrowRequestDetails } from './Borrowing/Borrowing.jsx'
 import { NotificationsPage } from './Notifications/Notifications.jsx'
-import { UserProfilePage } from './Reviews/Reviews.jsx'
+import { EditProfilePage, MyProfilePage, PublicUserProfilePage } from './Profile/Profile.jsx'
 
 function App() {
   return (
@@ -31,7 +31,9 @@ function App() {
         <Route path="/resources/:id" element={<ResourceDetails />} />
         <Route path="/borrow-requests/:id" element={<RequireResourceAuth><BorrowRequestDetails /></RequireResourceAuth>} />
         <Route path="/notifications" element={<RequireResourceAuth><NotificationsPage /></RequireResourceAuth>} />
-        <Route path="/profiles/:id" element={<UserProfilePage />} />
+        <Route path="/my-profile" element={<RequireResourceAuth><MyProfilePage /></RequireResourceAuth>} />
+        <Route path="/my-profile/edit" element={<RequireResourceAuth><EditProfilePage /></RequireResourceAuth>} />
+        <Route path="/profiles/:id" element={<PublicUserProfilePage />} />
         <Route path="/resources/:id/edit" element={<RequireResourceAuth><ResourceEditor /></RequireResourceAuth>} />
         <Route path="/my-resources" element={<RequireResourceAuth><MyResources /></RequireResourceAuth>} />
         <Route path="/admin/resources" element={<RequireResourceAuth admin><AdminResources /></RequireResourceAuth>} />
