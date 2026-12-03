@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Bell, Compass, LogOut, PackagePlus, Tags, UserRound } from "lucide-react";
+import { Activity, Bell, Compass, Flag, LogOut, PackagePlus, Tags, UserRound } from "lucide-react";
 import { NotificationBell } from "../Notifications/Notifications.jsx";
 
 const ROLE_LABELS = {
@@ -11,8 +11,9 @@ const ROLE_LABELS = {
 export function StatusPill({ status }) {
     const labels = {
         pending: "Pending",
+        under_review: "Under review",
         approved: "Approved",
-        rejected: "Declined",
+        rejected: "Rejected",
         cancelled: "Cancelled",
         active: "Active",
         return_requested: "Return requested",
@@ -68,6 +69,10 @@ function DashboardLayout({ user, items, section, onSection, onLogout, children }
                         <Compass size={18} aria-hidden="true" />
                         Browse resources
                     </Link>
+                    <Link className="nav-item" to="/community">
+                        <Activity size={18} aria-hidden="true" />
+                        Community activity
+                    </Link>
                     <Link className="nav-item" to="/my-resources">
                         <PackagePlus size={18} aria-hidden="true" />
                         My resources
@@ -75,6 +80,10 @@ function DashboardLayout({ user, items, section, onSection, onLogout, children }
                     <Link className="nav-item" to="/notifications">
                         <Bell size={18} aria-hidden="true" />
                         Notifications
+                    </Link>
+                    <Link className="nav-item" to="/my-reports">
+                        <Flag size={18} aria-hidden="true" />
+                        My reports
                     </Link>
                     <Link className="nav-item" to="/my-profile">
                         <UserRound size={18} aria-hidden="true" />

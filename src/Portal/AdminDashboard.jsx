@@ -12,6 +12,7 @@ import {
 import { Link } from "react-router-dom";
 import api from "../auth/api.js";
 import AdminReviewReports from "../Reviews/AdminReviewReports.jsx";
+import { EvidenceGallery } from "../Reports/Reports.jsx";
 import DashboardLayout, { EmptyState, StatusPill } from "./DashboardLayout.jsx";
 
 const NAV = [
@@ -20,6 +21,7 @@ const NAV = [
     { id: "listings", label: "Listings", title: "Manage listings", detail: "Review all resource listings and manage availability or removal.", icon: Package },
     { id: "categories", label: "Categories", title: "Manage categories", detail: "Review categories and the listings associated with each one.", icon: Tags },
     { id: "reports", label: "Listing reports", title: "Reported listings", detail: "Review member reports and record moderation decisions.", icon: Flag },
+    { id: "community-reports", label: "Community reports", title: "Report management", detail: "Review reports about listings, accounts, and borrowing transactions.", icon: Flag },
     { id: "reviews", label: "Review reports", title: "Review moderation", detail: "Review member feedback, act on reports, and keep ratings fair.", icon: Star },
     { id: "disputes", label: "Disputes", title: "Borrowing disputes", detail: "Review condition and damage reports linked to borrowing transactions.", icon: Scale },
     { id: "activity", label: "Admin activity", title: "Admin activity", detail: "Review recorded administrative actions.", icon: Activity },
@@ -50,6 +52,13 @@ const DISPUTE_STATUSES = [
     { value: "investigating", label: "Investigating" },
     { value: "resolved", label: "Resolved" },
     { value: "dismissed", label: "Dismissed" },
+];
+const COMMUNITY_REPORT_STATUSES = [
+    { value: "", label: "All report states" },
+    { value: "pending", label: "Pending" },
+    { value: "under_review", label: "Under review" },
+    { value: "resolved", label: "Resolved" },
+    { value: "rejected", label: "Rejected" },
 ];
 
 function getErrorMessage(error) {
@@ -134,6 +143,10 @@ function AdminDashboard({ user, onLogout }) {
     const [reports, setReports] = useState(EMPTY_PAGE);
     const [reportStatus, setReportStatus] = useState("open");
     const [reportPage, setReportPage] = useState(1);
+    const [communityReports, setCommunityReports] = useState(EMPTY_PAGE);
+    const [communityReportStatus, setCommunityReportStatus] = useState("pending");
+    const [communityReportPage, setCommunityReportPage] = useState(1);
+    const [communityResponses, setCommunityResponses] = useState({});
     const [disputes, setDisputes] = useState(EMPTY_PAGE);
     const [disputeStatus, setDisputeStatus] = useState("open");
     const [disputePage, setDisputePage] = useState(1);
@@ -169,6 +182,14 @@ function AdminDashboard({ user, onLogout }) {
                     params: { page: reportPage, status: reportStatus || undefined },
                 });
                 setReports(data);
+            } else if (section === "community-reports") {
+                const { data } = await api.get("/api/admin/reports/", {
+                    params: {
+                        page: communityReportPage,
+                        status: communityReportStatus || undefined,
+                    },
+                });
+                setCommunityReports(data);
             } else if (section === "disputes") {
                 const { data } = await api.get("/api/admin/disputes/", {
                     params: { page: disputePage, status: disputeStatus || undefined },
@@ -191,6 +212,8 @@ function AdminDashboard({ user, onLogout }) {
         userPage,
         reportStatus,
         reportPage,
+        communityReportStatus,
+        communityReportPage,
         disputeStatus,
         disputePage,
     ]);
@@ -258,6 +281,24 @@ function AdminDashboard({ user, onLogout }) {
         }
     }
 
+    async function updateCommunityReport(report, nextStatus) {
+        setBusyId(report.id);
+        setError("");
+        setNotice("");
+        try {
+            await api.patch(`/api/admin/reports/${report.id}/`, {
+                status: nextStatus,
+                admin_response: communityResponses[report.id] ?? report.admin_response ?? "",
+            });
+            setNotice(`Report #${report.id} marked ${nextStatus.replaceAll("_", " ")}.`);
+            setRefresh((current) => current + 1);
+        } catch (requestError) {
+            setError(getErrorMessage(requestError));
+        } finally {
+            setBusyId(null);
+        }
+    }
+
     async function updateDispute(dispute, nextStatus) {
         const resolution = (resolutions[dispute.id] ?? dispute.resolution ?? "").trim();
         if (nextStatus === "resolved" && !resolution) {
@@ -291,6 +332,7 @@ function AdminDashboard({ user, onLogout }) {
         { label: "Overdue resources", value: stats.overdue_resources, sub: "Currently overdue", section: "disputes", icon: Scale },
         { label: "Completed transactions", value: stats.completed_transactions, sub: "All-time completed", section: "disputes", icon: LayoutDashboard },
         { label: "Reported listings", value: stats.reported_listings, sub: `${openReports} open reports`, section: "reports", icon: Flag },
+        { label: "Community reports", value: stats.community_reports, sub: `${stats.open_community_reports || 0} open reports`, section: "community-reports", icon: Flag },
         { label: "Open disputes", value: stats.open_disputes, sub: "Open or investigating", section: "disputes", icon: Scale },
     ];
 
@@ -484,6 +526,126 @@ function AdminDashboard({ user, onLogout }) {
                                     </ul>
                                 )}
                                 <Pagination page={reportPage} pageCount={pageCount(reports)} onChange={setReportPage} label="Report" />
+                            </section>
+                        </>
+                    )}
+
+                    {section === "community-reports" && (
+                        <>
+                            <div className="admin-filter-form panel">
+                                <label>
+                                    <span>Report status</span>
+                                    <select
+                                        value={communityReportStatus}
+                                        onChange={(event) => {
+                                            setCommunityReportStatus(event.target.value);
+                                            setCommunityReportPage(1);
+                                        }}
+                                    >
+                                        {COMMUNITY_REPORT_STATUSES.map((option) => (
+                                            <option key={option.value} value={option.value}>{option.label}</option>
+                                        ))}
+                                    </select>
+                                </label>
+                            </div>
+                            <section className="panel">
+                                <div className="panel-heading">
+                                    <h2>Community reports</h2>
+                                    <span>{communityReports.count} reports</span>
+                                </div>
+                                {!communityReports.results?.length ? (
+                                    <EmptyState title="No community reports" detail="Reports about listings, accounts, or transactions will appear here." />
+                                ) : (
+                                    <ul className="record-list">
+                                        {communityReports.results.map((report) => (
+                                            <li key={report.id}>
+                                                <div className="admin-record-content">
+                                                    <div className="review-card-heading">
+                                                        <strong>{report.category.replaceAll("_", " ")}</strong>
+                                                        <StatusPill status={report.status} />
+                                                    </div>
+                                                    <p>{report.reporter_name} · {formatWhen(report.created_at)}</p>
+                                                    {report.resource && (
+                                                        <p><Link to={`/resources/${report.resource.id}`}>Resource: {report.resource.title}</Link></p>
+                                                    )}
+                                                    {report.reported_user && <p>Reported member: {report.reported_user.name}</p>}
+                                                    {report.borrow_request && (
+                                                        <p>
+                                                            <Link to={`/borrow-requests/${report.borrow_request.id}`}>
+                                                                Request #{report.borrow_request.id} · {report.borrow_request.resource_title}
+                                                            </Link>
+                                                        </p>
+                                                    )}
+                                                    <p className="record-note">{report.description}</p>
+                                                    <EvidenceGallery evidence={report.evidence} />
+                                                    <label className="admin-resolution-field">
+                                                        <span>Response to the submitter</span>
+                                                        <textarea
+                                                            rows="2"
+                                                            maxLength="1000"
+                                                            value={communityResponses[report.id] ?? report.admin_response ?? ""}
+                                                            onChange={(event) => setCommunityResponses((current) => ({
+                                                                ...current,
+                                                                [report.id]: event.target.value,
+                                                            }))}
+                                                        />
+                                                    </label>
+                                                    {report.admin_response && (
+                                                        <p className="record-note">Current response: {report.admin_response}</p>
+                                                    )}
+                                                </div>
+                                                <div className="row-actions">
+                                                    {!["resolved", "rejected"].includes(report.status) && (
+                                                        <>
+                                                            {report.status === "pending" && (
+                                                                <button
+                                                                    className="secondary-action"
+                                                                    type="button"
+                                                                    disabled={busyId === report.id}
+                                                                    onClick={() => updateCommunityReport(report, "under_review")}
+                                                                >
+                                                                    Mark under review
+                                                                </button>
+                                                            )}
+                                                            <button
+                                                                className="primary-action"
+                                                                type="button"
+                                                                disabled={busyId === report.id}
+                                                                onClick={() => updateCommunityReport(report, "resolved")}
+                                                            >
+                                                                Resolve
+                                                            </button>
+                                                            <button
+                                                                className="danger-action"
+                                                                type="button"
+                                                                disabled={busyId === report.id}
+                                                                onClick={() => updateCommunityReport(report, "rejected")}
+                                                            >
+                                                                Reject
+                                                            </button>
+                                                        </>
+                                                    )}
+                                                    {["resolved", "rejected"].includes(report.status) && (
+                                                        <button
+                                                            className="secondary-action"
+                                                            type="button"
+                                                            disabled={busyId === report.id}
+                                                            onClick={() => updateCommunityReport(report, report.status)}
+                                                        >
+                                                            Save response
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
+                                <Pagination
+                                    page={communityReportPage}
+                                    pageCount={pageCount(communityReports)}
+                                    onChange={setCommunityReportPage}
+                                    label="Community report"
+                                />
                             </section>
                         </>
                     )}

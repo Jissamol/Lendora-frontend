@@ -123,6 +123,11 @@ function ProfilePage({ profile, own = false }) {
                             Edit profile
                         </Link>
                     )}
+                    {!own && localStorage.getItem("accessToken") && (
+                        <Link className="profile-edit-link" to={`/submit-report?reported_user_id=${profile.id}`}>
+                            Report member
+                        </Link>
+                    )}
                 </section>
 
                 {profile.bio && (
