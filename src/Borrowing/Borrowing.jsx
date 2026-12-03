@@ -477,6 +477,9 @@ export function BorrowRequestDetails() {
                             <Link className="secondary-action" to={`/resources/${request.resource.id}`}>
                                 View resource
                             </Link>
+                            <Link className="secondary-action" to={`/submit-report?borrow_request_id=${request.id}`}>
+                                Report transaction
+                            </Link>
                             <button className="text-button" type="button" onClick={() => navigate(dashboard)}>
                                 Back to dashboard
                             </button>

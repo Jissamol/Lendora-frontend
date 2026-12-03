@@ -1390,6 +1390,11 @@ export function ResourceDetails() {
             ) : resource && (
                 <div className="resource-detail-layout">
                     {favoriteError && <p className="resource-notice error" role="alert">{favoriteError}</p>}
+                    {localStorage.getItem("accessToken") && !resource.is_owner && (
+                    <Link className="resource-button secondary" to={`/submit-report?resource_id=${resource.id}`}>
+                        Report this listing
+                    </Link>
+                    )}
                     <section className="resource-gallery">
                         <div className="resource-gallery-main">
                             <ResourceImage image={selectedImage} title={resource.title} />
