@@ -81,6 +81,48 @@
     box-shadow: 0 0 0 3px rgb(56 132 82 / 14%);
 }
 
+.auth-password-field {
+    position: relative;
+}
+
+.auth-password-field input {
+    padding-right: 48px;
+}
+
+.auth-password-toggle {
+    position: absolute;
+    top: 50%;
+    right: 8px;
+    width: 34px;
+    height: 34px;
+    display: grid;
+    place-items: center;
+    transform: translateY(-50%);
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: #64746a;
+    cursor: pointer;
+}
+
+.auth-password-toggle:hover {
+    background: #eef6ef;
+    color: #176b43;
+}
+
+.auth-support-links {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 5px;
+    font-size: 12px;
+}
+
+.auth-support-links a {
+    color: #176b43;
+    font-weight: 650;
+}
+
 .auth-submit {
     min-height: 48px;
     margin-top: 12px;

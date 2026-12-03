@@ -18,6 +18,12 @@ import { NotificationsPage } from './Notifications/Notifications.jsx'
 import { EditProfilePage, MyProfilePage, PublicUserProfilePage } from './Profile/Profile.jsx'
 import { MyReportsPage, SubmitReportPage } from './Reports/Reports.jsx'
 import CommunityDashboard from './Community/CommunityDashboard.jsx'
+import {
+  ForgotPasswordPage,
+  ResendVerificationEmailPage,
+  ResetPasswordPage,
+  VerifyEmailPage,
+} from './Login/AuthFlows.jsx'
 
 function App() {
   return (
@@ -27,6 +33,10 @@ function App() {
         <Route path="/login" element={<Login />} />
         <Route path="/signup" element={<Signup />} />
         <Route path="/register" element={<Signup />} />
+        <Route path="/verify-email" element={<VerifyEmailPage />} />
+        <Route path="/resend-verification" element={<ResendVerificationEmailPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/resources" element={<ResourceBrowser />} />
         <Route path="/community" element={<CommunityDashboard />} />
         <Route path="/favorites" element={<RequireResourceAuth><ResourceFavorites /></RequireResourceAuth>} />

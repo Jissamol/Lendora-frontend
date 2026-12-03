@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { PasswordField } from "./AuthFlows.jsx";
 import "./Login.css";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
@@ -34,11 +35,11 @@ function Signup() {
             const data = await response.json();
 
             if (!response.ok) {
-                const firstError = Object.values(data)[0];
-                throw new Error(Array.isArray(firstError) ? firstError[0] : "Unable to create your account.");
+                const firstError = Object.values(data).flat(Infinity).find((value) => typeof value === "string");
+                throw new Error(firstError || "Unable to create your account.");
             }
 
-            navigate("/login?registered=1");
+            navigate(`/login?registered=1&verificationEmailSent=${data.verification_email_sent === false ? "0" : "1"}`);
         } catch (requestError) {
             setError(requestError instanceof Error ? requestError.message : "Unable to create your account. Please try again.");
         } finally {
@@ -93,23 +94,19 @@ function Signup() {
                     </select>
 
                     <label htmlFor="signup-password">Password</label>
-                    <input
+                    <PasswordField
                         id="signup-password"
-                        type="password"
                         autoComplete="new-password"
                         minLength={8}
-                        required
                         value={password}
                         onChange={(event) => setPassword(event.target.value)}
                     />
 
                     <label htmlFor="signup-confirm-password">Confirm password</label>
-                    <input
+                    <PasswordField
                         id="signup-confirm-password"
-                        type="password"
                         autoComplete="new-password"
                         minLength={8}
-                        required
                         value={confirmPassword}
                         onChange={(event) => setConfirmPassword(event.target.value)}
                     />
