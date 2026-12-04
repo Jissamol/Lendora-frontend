@@ -251,6 +251,13 @@ export function ResourceBrowser() {
     const [state, setState] = useState(() => searchParams.get("state") || "");
     const [selectedLocation, setSelectedLocation] = useState(discoveryOrigin);
     const [showLocationPicker, setShowLocationPicker] = useState(false);
+    const [locationOptionsOpen, setLocationOptionsOpen] = useState(() => Boolean(
+        discoveryOrigin
+        || searchParams.has("location")
+        || searchParams.has("city")
+        || searchParams.has("state")
+        || searchParams.has("distance_km"),
+    ));
     const [savingLocation, setSavingLocation] = useState(false);
     const [locationNotice, setLocationNotice] = useState("");
     const [customDistance, setCustomDistance] = useState("");
@@ -527,7 +534,7 @@ export function ResourceBrowser() {
         <ResourceShell
             eyebrow="Share more, waste less"
             title="Find a resource nearby"
-            description="Search community listings by area or distance. Location is optional; choose a point manually or use browser location only when you want nearby results."
+            description="Find useful items shared by your neighbors. Search by name, then narrow results with a few simple filters."
             action={localStorage.getItem("accessToken") && (
                 <Link className="resource-button primary" to="/resources/new">
                     <PackagePlus size={17} aria-hidden="true" /> Add a resource
@@ -535,203 +542,231 @@ export function ResourceBrowser() {
             )}
         >
             <form className="resource-filters discovery-filters" onSubmit={applySearch}>
-                <label className="resource-search">
-                    <Search size={18} aria-hidden="true" />
-                    <input
-                        type="search"
-                        value={search}
-                        onChange={(event) => setSearch(event.target.value)}
-                        placeholder="Search resources..."
-                        aria-label="Search resources"
-                    />
-                    <button className="resource-button primary" type="submit">Search</button>
-                </label>
-                <label className="resource-ai-toggle">
-                    <input type="checkbox" checked={aiSearch} onChange={toggleAISearch} />
-                    <span>Use AI semantic search</span>
-                </label>
-                <label>
-                    <span>Category</span>
-                    <select value={category} onChange={(event) => updateFilter("category", event.target.value)}>
-                        <option value="">All categories</option>
-                        {categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-                    </select>
-                </label>
-                <label>
-                    <span>Condition</span>
-                    <select value={condition} onChange={(event) => updateFilter("condition", event.target.value)}>
-                        <option value="">Any condition</option>
-                        {Object.entries(CONDITION_LABELS).map(([value, label]) => (
-                            <option key={value} value={value}>{label}</option>
-                        ))}
-                    </select>
-                </label>
-                <label>
-                    <span>Availability</span>
-                    <select value={availability} onChange={(event) => updateFilter("availability", event.target.value, true)}>
-                        <option value="">Any availability</option>
-                        {Object.entries(AVAILABILITY_LABELS).map(([value, label]) => (
-                            <option key={value} value={value}>{label}</option>
-                        ))}
-                    </select>
-                </label>
-                <label>
-                    <span>Sort by</span>
-                    <select
-                        value={origin || sort !== "nearest" ? sort : "recent"}
-                        onChange={(event) => updateFilter("sort", event.target.value)}
-                    >
-                        <option value="recent">Recently added</option>
-                        <option value="oldest">Oldest first</option>
-                        <option value="alphabetical">Alphabetical</option>
-                        {origin && <option value="nearest">Nearest first</option>}
-                    </select>
-                </label>
-                {!origin && distance && (
-                    <p className="resource-filter-hint">
-                        Select a location to apply this radius filter.
-                    </p>
-                )}
-                <label className="resource-location-filter">
-                    <span>Approximate area</span>
-                    <input
-                        type="search"
-                        value={locationSearch}
-                        onChange={(event) => setLocationSearch(event.target.value)}
-                        placeholder="Neighborhood or town"
-                    />
-                </label>
-                <label>
-                    <span>City</span>
-                    <input
-                        type="search"
-                        value={city}
-                        onChange={(event) => setCity(event.target.value)}
-                        placeholder="Optional city"
-                    />
-                </label>
-                <label>
-                    <span>State / region</span>
-                    <input
-                        type="search"
-                        value={state}
-                        onChange={(event) => setState(event.target.value)}
-                        placeholder="Optional state or region"
-                    />
-                </label>
-                <label>
-                    <span>Within</span>
-                    <select
-                        value={distanceChoice}
-                        disabled={!origin}
-                        onChange={(event) => {
-                            if (event.target.value === "custom") {
-                                setCustomDistance(distanceChoice === "custom" ? distance : "");
-                                return;
-                            }
-                            setCustomDistance("");
-                            updateFilter("distance_km", event.target.value);
-                        }}
-                    >
-                        <option value="">Any distance</option>
-                        {radiusChoices.map((kilometers) => (
-                            <option key={kilometers} value={kilometers}>{kilometers} km</option>
-                        ))}
-                        <option value="custom">Custom radius</option>
-                    </select>
-                </label>
-                {distanceChoice === "custom" && (
-                    <label>
-                        <span>Custom radius (km)</span>
+                <div className="discovery-search-row">
+                    <label className="resource-search">
+                        <Search size={19} aria-hidden="true" />
                         <input
-                            type="number"
-                            min="0.1"
-                            max="500"
-                            step="0.1"
-                            disabled={!origin}
-                            value={customDistance || distance}
-                            onChange={(event) => setCustomDistance(event.target.value)}
-                            onBlur={() => {
-                                const value = Number(customDistance);
-                                if (customDistance && Number.isFinite(value) && value > 0 && value <= 500) {
-                                    updateFilter("distance_km", customDistance);
-                                }
-                            }}
-                            aria-label="Custom radius in kilometers"
+                            type="search"
+                            value={search}
+                            onChange={(event) => setSearch(event.target.value)}
+                            placeholder="Try “drill”, “bike” or “garden tools”"
+                            aria-label="Search resources"
                         />
                     </label>
-                )}
-                <div className="resource-manual-coordinates">
-                    <label>
-                        <span>Manual latitude</span>
-                        <input
-                            type="number"
-                            min="-90"
-                            max="90"
-                            step="0.000001"
-                            value={manualCoordinates.latitude}
-                            onChange={(event) => setManualCoordinates((current) => ({
-                                ...current,
-                                latitude: event.target.value,
-                            }))}
-                            placeholder="Latitude"
-                        />
-                    </label>
-                    <label>
-                        <span>Manual longitude</span>
-                        <input
-                            type="number"
-                            min="-180"
-                            max="180"
-                            step="0.000001"
-                            value={manualCoordinates.longitude}
-                            onChange={(event) => setManualCoordinates((current) => ({
-                                ...current,
-                                longitude: event.target.value,
-                            }))}
-                            placeholder="Longitude"
-                        />
+                    <label className="resource-ai-toggle">
+                        <input type="checkbox" checked={aiSearch} onChange={toggleAISearch} />
+                        <span>Understand what I mean <small>AI search</small></span>
                     </label>
                 </div>
-                <button className="resource-button secondary resource-location-button" type="button" onClick={useCurrentLocation} disabled={locating}>
-                    <LocateFixed size={17} aria-hidden="true" />
-                    {locating ? "Finding location..." : origin ? "Use current location" : "Use my location"}
-                </button>
-                <button
-                    className="resource-button secondary"
-                    type="button"
-                    onClick={() => {
-                        setSelectedLocation(origin);
-                        setShowLocationPicker((open) => !open);
-                    }}
+                <div className="discovery-basic-filters">
+                    <label>
+                        <span>Category</span>
+                        <select value={category} onChange={(event) => updateFilter("category", event.target.value)}>
+                            <option value="">All categories</option>
+                            {categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                        </select>
+                    </label>
+                    <label>
+                        <span>Condition</span>
+                        <select value={condition} onChange={(event) => updateFilter("condition", event.target.value)}>
+                            <option value="">Any condition</option>
+                            {Object.entries(CONDITION_LABELS).map(([value, label]) => (
+                                <option key={value} value={value}>{label}</option>
+                            ))}
+                        </select>
+                    </label>
+                    <label>
+                        <span>Availability</span>
+                        <select value={availability} onChange={(event) => updateFilter("availability", event.target.value, true)}>
+                            <option value="">Any availability</option>
+                            {Object.entries(AVAILABILITY_LABELS).map(([value, label]) => (
+                                <option key={value} value={value}>{label}</option>
+                            ))}
+                        </select>
+                    </label>
+                    <label>
+                        <span>Sort by</span>
+                        <select
+                            value={origin || sort !== "nearest" ? sort : "recent"}
+                            onChange={(event) => updateFilter("sort", event.target.value)}
+                        >
+                            <option value="recent">Recently added</option>
+                            <option value="oldest">Oldest first</option>
+                            <option value="alphabetical">Alphabetical</option>
+                            {origin && <option value="nearest">Nearest first</option>}
+                        </select>
+                    </label>
+                </div>
+                <details
+                    className="discovery-location-options"
+                    open={locationOptionsOpen}
+                    onToggle={(event) => setLocationOptionsOpen(event.currentTarget.open)}
                 >
-                    <MapPin size={17} aria-hidden="true" />
-                    {showLocationPicker ? "Close map picker" : "Choose location on map"}
-                </button>
-                <button
-                    className="resource-button secondary"
-                    type="button"
-                    onClick={applyManualCoordinates}
-                >
-                    Set coordinates
-                </button>
-                {localStorage.getItem("accessToken") && (
-                    <button
-                        className="resource-button secondary"
-                        type="button"
-                        onClick={savePreferredLocation}
-                        disabled={!origin || savingLocation}
-                    >
-                        <Save size={17} aria-hidden="true" />
-                        {savingLocation ? "Saving..." : "Save preferred location"}
+                    <summary>
+                        <MapPin size={17} aria-hidden="true" />
+                        <span>
+                            <strong>Search by location</strong>
+                            <small>Optional — results can be browsed without sharing your location</small>
+                        </span>
+                    </summary>
+                    <div className="discovery-location-fields">
+                        <label className="resource-location-filter">
+                            <span>Neighborhood or area</span>
+                            <input
+                                type="search"
+                                value={locationSearch}
+                                onChange={(event) => setLocationSearch(event.target.value)}
+                                placeholder="Neighborhood or town"
+                            />
+                        </label>
+                        <label>
+                            <span>City</span>
+                            <input
+                                type="search"
+                                value={city}
+                                onChange={(event) => setCity(event.target.value)}
+                                placeholder="Optional city"
+                            />
+                        </label>
+                        <label>
+                            <span>State / region</span>
+                            <input
+                                type="search"
+                                value={state}
+                                onChange={(event) => setState(event.target.value)}
+                                placeholder="Optional state or region"
+                            />
+                        </label>
+                        <label>
+                            <span>Within</span>
+                            <select
+                                value={distanceChoice}
+                                disabled={!origin}
+                                onChange={(event) => {
+                                    if (event.target.value === "custom") {
+                                        setCustomDistance(distanceChoice === "custom" ? distance : "");
+                                        return;
+                                    }
+                                    setCustomDistance("");
+                                    updateFilter("distance_km", event.target.value);
+                                }}
+                            >
+                                <option value="">Any distance</option>
+                                {radiusChoices.map((kilometers) => (
+                                    <option key={kilometers} value={kilometers}>{kilometers} km</option>
+                                ))}
+                                <option value="custom">Custom radius</option>
+                            </select>
+                        </label>
+                        {!origin && distance && (
+                            <p className="resource-filter-hint">
+                                Choose a search point to apply this distance filter.
+                            </p>
+                        )}
+                        {distanceChoice === "custom" && (
+                            <label>
+                                <span>Custom radius (km)</span>
+                                <input
+                                    type="number"
+                                    min="0.1"
+                                    max="500"
+                                    step="0.1"
+                                    disabled={!origin}
+                                    value={customDistance || distance}
+                                    onChange={(event) => setCustomDistance(event.target.value)}
+                                    onBlur={() => {
+                                        const value = Number(customDistance);
+                                        if (customDistance && Number.isFinite(value) && value > 0 && value <= 500) {
+                                            updateFilter("distance_km", customDistance);
+                                        }
+                                    }}
+                                    aria-label="Custom radius in kilometers"
+                                />
+                            </label>
+                        )}
+                        <div className="discovery-location-actions">
+                            <button className="resource-button secondary" type="button" onClick={useCurrentLocation} disabled={locating}>
+                                <LocateFixed size={17} aria-hidden="true" />
+                                {locating ? "Finding location..." : origin ? "Use current location" : "Use my location"}
+                            </button>
+                            <button
+                                className="resource-button secondary"
+                                type="button"
+                                onClick={() => {
+                                    setSelectedLocation(origin);
+                                    setShowLocationPicker((open) => !open);
+                                }}
+                            >
+                                <MapPin size={17} aria-hidden="true" />
+                                {showLocationPicker ? "Close map picker" : "Choose on map"}
+                            </button>
+                            {localStorage.getItem("accessToken") && (
+                                <button
+                                    className="resource-button secondary"
+                                    type="button"
+                                    onClick={savePreferredLocation}
+                                    disabled={!origin || savingLocation}
+                                >
+                                    <Save size={17} aria-hidden="true" />
+                                    {savingLocation ? "Saving..." : "Save my preferred location"}
+                                </button>
+                            )}
+                            {origin && (
+                                <button className="resource-button secondary" type="button" onClick={clearLocation}>
+                                    Clear location
+                                </button>
+                            )}
+                        </div>
+                        <details className="discovery-manual-location">
+                            <summary>Enter coordinates manually</summary>
+                            <div className="resource-manual-coordinates">
+                                <label>
+                                    <span>Latitude</span>
+                                    <input
+                                        type="number"
+                                        min="-90"
+                                        max="90"
+                                        step="0.000001"
+                                        value={manualCoordinates.latitude}
+                                        onChange={(event) => setManualCoordinates((current) => ({
+                                            ...current,
+                                            latitude: event.target.value,
+                                        }))}
+                                        placeholder="e.g. 37.7749"
+                                    />
+                                </label>
+                                <label>
+                                    <span>Longitude</span>
+                                    <input
+                                        type="number"
+                                        min="-180"
+                                        max="180"
+                                        step="0.000001"
+                                        value={manualCoordinates.longitude}
+                                        onChange={(event) => setManualCoordinates((current) => ({
+                                            ...current,
+                                            longitude: event.target.value,
+                                        }))}
+                                        placeholder="e.g. -122.4194"
+                                    />
+                                </label>
+                                <button className="resource-button secondary" type="button" onClick={applyManualCoordinates}>
+                                    Set search point
+                                </button>
+                            </div>
+                        </details>
+                        <p className="discovery-location-privacy">
+                            Your device location is only used to find nearby listings. It is not shown to other users.
+                        </p>
+                    </div>
+                </details>
+                <div className="discovery-filter-footer">
+                    <span>Filters are optional. Start with a search, or browse everything available.</span>
+                    <button className="resource-button primary" type="submit">
+                        <Search size={16} aria-hidden="true" />
+                        Search resources
                     </button>
-                )}
-                {origin && (
-                    <button className="resource-button secondary" type="button" onClick={clearLocation}>
-                        Clear location
-                    </button>
-                )}
-                <button className="resource-button primary" type="submit">Apply filters</button>
+                </div>
             </form>
 
             {searchMessage && <p className="resource-notice success" role="status">{searchMessage}</p>}

@@ -324,9 +324,7 @@ export function EditProfilePage() {
             setRemovePicture(false);
             setPreviewUrl(imageUrl(data.profile_picture));
             setNotice(emailChanged
-                ? (data.verification_email_sent === false
-                    ? "Your profile was updated, but we couldn't send the verification email. Request another email from the login page."
-                    : "Your profile was updated. Check your new email address to verify it before your next login.")
+                ? "Your profile has been updated. You can use your new email address the next time you log in."
                 : "Your profile has been updated.");
         } catch (requestError) {
             setError(getErrorMessage(requestError));

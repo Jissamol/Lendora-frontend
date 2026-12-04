@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
     Activity,
+    ArrowRight,
     Flag,
     LayoutDashboard,
     Package,
@@ -488,10 +489,26 @@ function AdminDashboard({ user, onLogout }) {
                     )}
 
                     {section === "categories" && (
-                        <section className="panel">
-                            <h2>Resource categories</h2>
-                            <p className="dashboard-intro">Manage categories and see how many resources currently use each one. Categories with linked resources cannot be deleted.</p>
-                            <Link className="primary-action" to="/manage-categories">Open category manager</Link>
+                        <section className="panel admin-category-card">
+                            <span className="admin-category-icon" aria-hidden="true">
+                                <Tags size={25} />
+                            </span>
+                            <div className="admin-category-copy">
+                                <p className="admin-category-eyebrow">Resource catalog</p>
+                                <h2>Keep listings easy to discover</h2>
+                                <p>Organize community listings with clear, helpful categories.</p>
+                                <div className="admin-category-tip">
+                                    <strong>Good to know</strong>
+                                    <span>Categories linked to existing resources can’t be deleted.</span>
+                                </div>
+                            </div>
+                            <div className="admin-category-action">
+                                <Link className="primary-action" to="/manage-categories">
+                                    Open category manager
+                                    <ArrowRight size={17} aria-hidden="true" />
+                                </Link>
+                                <small>Create, edit, and review categories</small>
+                            </div>
                         </section>
                     )}
 

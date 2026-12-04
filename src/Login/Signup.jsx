@@ -39,7 +39,7 @@ function Signup() {
                 throw new Error(firstError || "Unable to create your account.");
             }
 
-            navigate(`/login?registered=1&verificationEmailSent=${data.verification_email_sent === false ? "0" : "1"}`);
+            navigate("/login?registered=1");
         } catch (requestError) {
             setError(requestError instanceof Error ? requestError.message : "Unable to create your account. Please try again.");
         } finally {

@@ -59,9 +59,7 @@ function Login() {
 
                 {new URLSearchParams(location.search).has("registered") && (
                     <p className="auth-success" role="status">
-                        {new URLSearchParams(location.search).get("verificationEmailSent") === "0"
-                            ? "Your account was created, but the verification email could not be sent. Request another email below."
-                            : "Your account was created. Verify your email before logging in; check your inbox for the link."}
+                        Your account has been created. You can log in now.
                     </p>
                 )}
                 {error && <p className="auth-error" role="alert">{error}</p>}
@@ -87,7 +85,6 @@ function Login() {
 
                     <div className="auth-support-links">
                         <Link to="/forgot-password">Forgot password?</Link>
-                        <Link to="/resend-verification">Resend verification email</Link>
                     </div>
                     <button className="auth-submit" type="submit" disabled={isSubmitting}>
                         {isSubmitting ? "Logging in..." : "Log in"}
