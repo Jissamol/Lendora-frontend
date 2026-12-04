@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import api from "../auth/api.js";
+import { getErrorMessage } from "../auth/errors.js";
 import { EmptyState, StatusPill } from "../Portal/DashboardLayout.jsx";
 import { BorrowRequestReviewPanel } from "../Reviews/Reviews.jsx";
 import { LoadingState } from "../UI/Feedback.jsx";
@@ -12,16 +13,6 @@ const DASHBOARDS = {
     admin: "/admin-portal",
 };
 const EMPTY_PAGE = { count: 0, results: [], next: null, previous: null };
-
-function getErrorMessage(error) {
-    const data = error.response?.data;
-    if (typeof data?.detail === "string") return data.detail;
-    if (data && typeof data === "object") {
-        const firstError = Object.values(data).flat(Infinity).find((value) => typeof value === "string");
-        if (firstError) return firstError;
-    }
-    return error.message || "Something went wrong. Please try again.";
-}
 
 function todayInputValue() {
     const today = new Date();
@@ -145,11 +136,13 @@ export function BorrowRequestForm({ resource, onCancel, onSuccess }) {
 }
 
 export function BorrowRequestsPanel({ mode, group = "", title }) {
-    const [page, setPage] = useState(1);
+    const scopeKey = `${mode}:${group}`;
+    const [pageState, setPageState] = useState({ scope: scopeKey, page: 1 });
     const [result, setResult] = useState({ key: "", data: EMPTY_PAGE, error: "" });
     const [actionError, setActionError] = useState("");
     const [busyId, setBusyId] = useState(null);
     const [refresh, setRefresh] = useState(0);
+    const page = pageState.scope === scopeKey ? pageState.page : 1;
     const endpoint = mode === "lender"
         ? "/api/borrow-requests/incoming/"
         : "/api/borrow-requests/";
@@ -228,7 +221,7 @@ export function BorrowRequestsPanel({ mode, group = "", title }) {
                             className="secondary-action"
                             type="button"
                             disabled={!data.previous}
-                            onClick={() => setPage((value) => Math.max(1, value - 1))}
+                            onClick={() => setPageState({ scope: scopeKey, page: Math.max(1, page - 1) })}
                         >
                             Previous
                         </button>
@@ -236,7 +229,7 @@ export function BorrowRequestsPanel({ mode, group = "", title }) {
                             className="secondary-action"
                             type="button"
                             disabled={!data.next}
-                            onClick={() => setPage((value) => value + 1)}
+                            onClick={() => setPageState({ scope: scopeKey, page: page + 1 })}
                         >
                             Next
                         </button>
@@ -295,9 +288,11 @@ function BorrowRequestRow({ request, mode, busy, onAction }) {
                     </button>
                 )}
                 {mode === "borrower"
-                    && request.status === "approved"
-                    && request.start_date <= todayInputValue()
-                    && request.expected_return_date >= todayInputValue() && (
+                    && (request.can_confirm_collection ?? (
+                        request.status === "approved"
+                        && request.start_date <= todayInputValue()
+                        && request.expected_return_date >= todayInputValue()
+                    )) && (
                         <button
                             className="primary-action"
                             type="button"
@@ -411,6 +406,12 @@ export function BorrowRequestDetails() {
     }
 
     const lender = request?.viewer_is_lender;
+    const canConfirmCollection = request?.can_confirm_collection ?? (
+        request?.viewer_is_borrower
+        && request?.status === "approved"
+        && request?.start_date <= todayInputValue()
+        && request?.expected_return_date >= todayInputValue()
+    );
     const action = lender
         ? request?.status === "pending"
             ? ["approve", "reject"]
@@ -419,10 +420,7 @@ export function BorrowRequestDetails() {
                 : []
         : request?.viewer_is_borrower && request?.status === "pending"
             ? ["cancel"]
-            : request?.viewer_is_borrower
-                && request?.status === "approved"
-                && request?.start_date <= todayInputValue()
-                && request?.expected_return_date >= todayInputValue()
+            : canConfirmCollection
                 ? ["start"]
             : request?.viewer_is_borrower && ["active", "overdue"].includes(request?.status)
                 ? ["return"]
@@ -497,9 +495,11 @@ export function BorrowRequestDetails() {
                             <Link className="secondary-action" to={`/resources/${request.resource.id}`}>
                                 View resource
                             </Link>
-                            <Link className="secondary-action" to={`/submit-report?borrow_request_id=${request.id}`}>
-                                Report transaction
-                            </Link>
+                            {["active", "return_requested", "overdue", "completed"].includes(request.status) && (
+                                <Link className="secondary-action" to={`/submit-report?borrow_request_id=${request.id}`}>
+                                    Report transaction
+                                </Link>
+                            )}
                             <button className="text-button" type="button" onClick={() => navigate(dashboard)}>
                                 Back to dashboard
                             </button>

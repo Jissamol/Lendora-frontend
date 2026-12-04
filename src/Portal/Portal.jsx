@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
-import { authFetch, logout } from "../auth/auth.js";
+import api from "../auth/api.js";
+import { logout } from "../auth/auth.js";
 import { LoadingState } from "../UI/Feedback.jsx";
 import AdminDashboard from "./AdminDashboard.jsx";
 import BorrowerDashboard from "./BorrowerDashboard.jsx";
@@ -20,13 +21,17 @@ function Portal({ role }) {
     const [failed, setFailed] = useState(false);
 
     useEffect(() => {
-        authFetch("/api/auth/me/")
-            .then((response) => {
-                if (!response.ok) throw new Error("Session expired");
-                return response.json();
+        let active = true;
+        api.get("/api/auth/me/")
+            .then(({ data }) => {
+                if (active) setUser(data);
             })
-            .then(setUser)
-            .catch(() => setFailed(true));
+            .catch(() => {
+                if (active) setFailed(true);
+            });
+        return () => {
+            active = false;
+        };
     }, []);
 
     if (!localStorage.getItem("accessToken") || localStorage.getItem("userRole") !== role) {

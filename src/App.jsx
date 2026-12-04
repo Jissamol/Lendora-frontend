@@ -1,4 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import ErrorBoundary from './UI/ErrorBoundary.jsx'
 import Home from './Home/Home.jsx'
 import Login from './Login/Login.jsx'
 import Portal from './Portal/Portal.jsx'
@@ -28,6 +29,7 @@ import {
 function App() {
   return (
     <BrowserRouter>
+      <ErrorBoundary>
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/login" element={<Login />} />
@@ -58,6 +60,7 @@ function App() {
         <Route path="/admin-portal" element={<Portal role="admin" />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </ErrorBoundary>
     </BrowserRouter>
   )
 }

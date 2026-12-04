@@ -1,19 +1,10 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Star } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import api from "../auth/api.js";
+import { getErrorMessage } from "../auth/errors.js";
 import { LoadingState } from "../UI/Feedback.jsx";
 import "./Reviews.css";
-
-function getErrorMessage(error) {
-    const data = error.response?.data;
-    if (typeof data?.detail === "string") return data.detail;
-    if (data && typeof data === "object") {
-        const firstError = Object.values(data).flat(Infinity).find((value) => typeof value === "string");
-        if (firstError) return firstError;
-    }
-    return error.message || "Something went wrong. Please try again.";
-}
 
 function formatReviewDate(value) {
     return new Date(value).toLocaleDateString(undefined, {
@@ -310,6 +301,131 @@ export function BorrowRequestReviewPanel({ requestId }) {
                     <ReviewList reviews={data?.results || []} />
                 </>
             )}
+        </section>
+    );
+}
+
+export function ResourceReviewsSection({ resourceId, isOwner = false }) {
+    const [result, setResult] = useState({ key: "", data: null, error: "" });
+    const [pageState, setPageState] = useState({ resourceId, page: 1 });
+    const [rating, setRating] = useState(0);
+    const [comment, setComment] = useState("");
+    const [busy, setBusy] = useState(false);
+    const [submitError, setSubmitError] = useState("");
+    const [notice, setNotice] = useState("");
+    const [refresh, setRefresh] = useState(0);
+    const page = pageState.resourceId === resourceId ? pageState.page : 1;
+    const requestKey = `${resourceId}:${page}:${refresh}`;
+    const loading = result.key !== requestKey;
+    const data = result.key === requestKey ? result.data : null;
+    const loadError = result.key === requestKey ? result.error : "";
+
+    const loadReviews = useCallback(async () => {
+        try {
+            const { data: response } = await api.get(`/api/resources/${resourceId}/reviews/`, {
+                params: { page },
+            });
+            setResult({ key: requestKey, data: response, error: "" });
+        } catch (requestError) {
+            setResult({ key: requestKey, data: null, error: getErrorMessage(requestError) });
+        }
+    }, [resourceId, page, requestKey]);
+
+    useEffect(() => {
+        void Promise.resolve().then(loadReviews);
+    }, [loadReviews]);
+
+    async function submitReview(event) {
+        event.preventDefault();
+        if (!rating) {
+            setSubmitError("Choose a rating from 1 to 5 stars.");
+            return;
+        }
+        setBusy(true);
+        setSubmitError("");
+        setNotice("");
+        try {
+            await api.post(`/api/resources/${resourceId}/reviews/`, { rating, comment });
+            setRating(0);
+            setComment("");
+            setNotice("Your resource review was submitted.");
+            setRefresh((current) => current + 1);
+        } catch (requestError) {
+            setSubmitError(getErrorMessage(requestError));
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    const error = submitError || loadError;
+    const pages = Math.max(1, Math.ceil((data?.count || 0) / 12));
+    return (
+        <section className="profile-reviews compact" aria-label="Resource reviews">
+            {loading ? (
+                <LoadingState label="Loading resource reviews…" />
+            ) : error && !data ? (
+                <p className="review-error" role="alert">{error}</p>
+            ) : data ? (
+                <>
+                    <header className="profile-reviews-heading">
+                        <div>
+                            <p className="review-eyebrow">Item feedback</p>
+                            <h2>Resource reviews</h2>
+                        </div>
+                        <div className="rating-summary">
+                            <RatingStars rating={data.average_rating} />
+                            <strong>{data.average_rating ?? "—"}</strong>
+                            <span>{data.count} review{data.count === 1 ? "" : "s"}</span>
+                        </div>
+                    </header>
+                    {error && <p className="review-error" role="alert">{error}</p>}
+                    {notice && <p className="review-success" role="status">{notice}</p>}
+                    {!isOwner && data.can_review && (
+                        <form className="user-review-form" onSubmit={submitReview}>
+                            <fieldset>
+                                <legend>Rate this resource</legend>
+                                <RatingStars rating={rating} interactive onChange={setRating} />
+                            </fieldset>
+                            <label>
+                                Written feedback <span>(optional)</span>
+                                <textarea
+                                    value={comment}
+                                    onChange={(event) => setComment(event.target.value)}
+                                    maxLength={2000}
+                                    rows="3"
+                                    placeholder="Share how this item worked for your borrowing."
+                                />
+                            </label>
+                            <button className="review-submit" type="submit" disabled={busy}>
+                                {busy ? "Submitting…" : "Submit resource review"}
+                            </button>
+                        </form>
+                    )}
+                    {!isOwner && data.has_reviewed && (
+                        <p className="review-success">You have already reviewed this resource.</p>
+                    )}
+                    <ReviewList reviews={data.results || []} allowReports={false} />
+                    {pages > 1 && (
+                        <nav className="admin-review-pagination" aria-label="Resource review pages">
+                            <button
+                                type="button"
+                                disabled={page <= 1}
+                                onClick={() => setPageState({ resourceId, page: Math.max(1, page - 1) })}
+                            >
+                                Previous
+                            </button>
+                            <span>Page {page} of {pages}</span>
+                            <button
+                                type="button"
+                                disabled={page >= pages}
+                                onClick={() => setPageState({ resourceId, page: page + 1 })}
+                            >
+                                Next
+                            </button>
+                        </nav>
+                    )}
+                </>
+            ) : null}
         </section>
     );
 }

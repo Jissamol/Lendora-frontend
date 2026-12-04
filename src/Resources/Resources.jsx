@@ -15,6 +15,7 @@ import {
     Trash2,
 } from "lucide-react";
 import api, { API_URL } from "../auth/api.js";
+import { getErrorMessage } from "../auth/errors.js";
 import {
     AIBorrowingAssistant,
     AIDescriptionGenerator,
@@ -22,7 +23,7 @@ import {
     AIRecommendations,
 } from "../AI/AIComponents.jsx";
 import { BorrowRequestForm } from "../Borrowing/Borrowing.jsx";
-import { ProfileReviewsSection } from "../Reviews/Reviews.jsx";
+import { ProfileReviewsSection, ResourceReviewsSection } from "../Reviews/Reviews.jsx";
 import { LoadingState, SkeletonGrid } from "../UI/Feedback.jsx";
 import { useConfirmDialog } from "../UI/useConfirmDialog.jsx";
 import "./Resources.css";
@@ -52,15 +53,10 @@ const ResourceMap = lazy(() => import("./ResourceMaps.jsx").then((module) => ({
     default: module.ResourceMap,
 })));
 let discoveryOrigin = null;
-
-function getErrorMessage(error) {
-    const data = error.response?.data;
-    if (typeof data?.detail === "string") return data.detail;
-    if (data && typeof data === "object") {
-        const firstError = Object.values(data).flat(Infinity).find((value) => typeof value === "string");
-        if (firstError) return firstError;
-    }
-    return error.message || "Something went wrong. Please try again.";
+if (typeof window !== "undefined") {
+    window.addEventListener("lendora:auth-cleared", () => {
+        discoveryOrigin = null;
+    });
 }
 
 function useCategories(refresh = 0) {
@@ -195,10 +191,17 @@ function ResourceCard({
                             <select
                                 aria-label={`Availability for ${resource.title}`}
                                 value={resource.availability_status}
+                                disabled={resource.availability_status === "borrowed"}
                                 onChange={(event) => onAvailability(resource.id, event.target.value)}
                             >
                                 {Object.entries(AVAILABILITY_LABELS).map(([value, label]) => (
-                                    <option key={value} value={value}>{label}</option>
+                                    <option
+                                        key={value}
+                                        value={value}
+                                        disabled={["borrowed", "pending"].includes(value) && resource.availability_status !== value}
+                                    >
+                                        {label}
+                                    </option>
                                 ))}
                             </select>
                         </label>
@@ -260,7 +263,7 @@ export function ResourceBrowser() {
     ));
     const [savingLocation, setSavingLocation] = useState(false);
     const [locationNotice, setLocationNotice] = useState("");
-    const [customDistance, setCustomDistance] = useState("");
+    const [locationReady, setLocationReady] = useState(() => !localStorage.getItem("accessToken"));
     const [locating, setLocating] = useState(false);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
@@ -280,9 +283,14 @@ export function ResourceBrowser() {
     const page = Number(searchParams.get("page") || 1);
     const radiusChoices = ["1", "5", "10", "25"];
     const distanceChoice = radiusChoices.includes(distance) ? distance : distance ? "custom" : "";
+    const [customDistance, setCustomDistance] = useState(() => (
+        distance && !radiusChoices.includes(distance) ? distance : ""
+    ));
 
     useEffect(() => {
-        if (!localStorage.getItem("accessToken")) return undefined;
+        if (!localStorage.getItem("accessToken")) {
+            return undefined;
+        }
         let active = true;
         api.get("/api/auth/location/")
             .then(({ data }) => {
@@ -301,6 +309,9 @@ export function ResourceBrowser() {
             })
             .catch((requestError) => {
                 if (active) setError(getErrorMessage(requestError));
+            })
+            .finally(() => {
+                if (active) setLocationReady(true);
             });
         return () => {
             active = false;
@@ -323,6 +334,7 @@ export function ResourceBrowser() {
     }
 
     useEffect(() => {
+        if (!locationReady) return undefined;
         let active = true;
         const params = Object.fromEntries(new URLSearchParams(filterKey).entries());
         delete params.view;
@@ -358,7 +370,7 @@ export function ResourceBrowser() {
         return () => {
             active = false;
         };
-    }, [filterKey, origin, sort, aiSearch]);
+    }, [filterKey, origin, sort, aiSearch, locationReady]);
 
     function applySearch(event) {
         event.preventDefault();
@@ -672,7 +684,7 @@ export function ResourceBrowser() {
                                     max="500"
                                     step="0.1"
                                     disabled={!origin}
-                                    value={customDistance || distance}
+                                    value={customDistance}
                                     onChange={(event) => setCustomDistance(event.target.value)}
                                     onBlur={() => {
                                         const value = Number(customDistance);
@@ -1095,6 +1107,11 @@ export function ResourceEditor() {
         api.get(`/api/resources/${id}/`)
             .then(({ data }) => {
                 if (!active) return;
+                if (!data.is_owner && localStorage.getItem("userRole") !== "admin") {
+                    setError("You can only edit your own resources.");
+                    setResource(null);
+                    return;
+                }
                 setResource(data);
                 setForm({
                     title: data.title,
@@ -1195,6 +1212,8 @@ export function ResourceEditor() {
         >
             {loading ? (
                 <LoadingState label="Loading resource details…" />
+            ) : isEditing && !resource ? (
+                <p className="resource-notice error" role="alert">{error || "Unable to edit this resource."}</p>
             ) : (
                 <form className="resource-editor" onSubmit={submit}>
                     {(categoryError || error) && (
@@ -1263,9 +1282,21 @@ export function ResourceEditor() {
                         </label>
                         <label className="resource-field">
                             <span>Availability</span>
-                            <select name="availability_status" value={form.availability_status} onChange={updateField} required>
+                            <select
+                                name="availability_status"
+                                value={form.availability_status}
+                                disabled={isEditing && form.availability_status === "borrowed"}
+                                onChange={updateField}
+                                required
+                            >
                                 {Object.entries(AVAILABILITY_LABELS).map(([value, label]) => (
-                                    <option key={value} value={value}>{label}</option>
+                                    <option
+                                        key={value}
+                                        value={value}
+                                        disabled={["borrowed", "pending"].includes(value) && form.availability_status !== value}
+                                    >
+                                        {label}
+                                    </option>
                                 ))}
                             </select>
                         </label>
@@ -1425,7 +1456,7 @@ export function ResourceDetails() {
                             {favoritePending ? "Saving…" : resource.is_favorite ? "Saved" : "Save"}
                         </button>
                     )}
-                    {localStorage.getItem("accessToken") && (
+                    {(resource.is_owner || localStorage.getItem("userRole") === "admin") && (
                         <Link className="resource-button secondary" to={`/resources/${resource.id}/edit`}>Edit resource</Link>
                     )}
                 </div>
@@ -1534,6 +1565,7 @@ export function ResourceDetails() {
                                 }}
                             />
                         )}
+                        <ResourceReviewsSection resourceId={resource.id} isOwner={resource.is_owner} />
                         {resource.owner_profile_id && (
                             <ProfileReviewsSection userId={resource.owner_profile_id} compact />
                         )}

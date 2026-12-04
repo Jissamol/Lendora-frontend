@@ -1,20 +1,24 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import api from "../auth/api.js";
+import { getErrorMessage } from "../auth/errors.js";
 import { EmptyState, StatusPill } from "../Portal/DashboardLayout.jsx";
 import { LoadingState } from "../UI/Feedback.jsx";
 import { useConfirmDialog } from "../UI/useConfirmDialog.jsx";
 import "./Reviews.css";
 
-function getErrorMessage(error) {
-    const data = error.response?.data;
-    if (typeof data?.detail === "string") return data.detail;
-    return error.message || "Review reports could not be loaded.";
-}
+const REVIEW_REPORT_STATUSES = [
+    { value: "", label: "All report states" },
+    { value: "open", label: "Open" },
+    { value: "reviewed", label: "Reviewed" },
+    { value: "resolved", label: "Resolved" },
+];
 
 export default function AdminReviewReports() {
     const { confirm, dialog } = useConfirmDialog();
     const [reports, setReports] = useState([]);
+    const [totalCount, setTotalCount] = useState(0);
+    const [statusFilter, setStatusFilter] = useState("");
     const [page, setPage] = useState(1);
     const [pages, setPages] = useState(1);
     const [loading, setLoading] = useState(true);
@@ -23,20 +27,23 @@ export default function AdminReviewReports() {
 
     const loadReports = useCallback(async () => {
         try {
-            const { data } = await api.get("/api/admin/review-reports/", { params: { page } });
+            const { data } = await api.get("/api/admin/review-reports/", {
+                params: { page, status: statusFilter || undefined },
+            });
             if (!data.results.length && page > 1) {
                 setPage((current) => current - 1);
                 return;
             }
             setReports(data.results || []);
+            setTotalCount(data.count || 0);
             setPages(Math.max(1, Math.ceil((data.count || 0) / 12)));
             setError("");
         } catch (requestError) {
-            setError(getErrorMessage(requestError));
+            setError(getErrorMessage(requestError, "Review reports could not be loaded."));
         } finally {
             setLoading(false);
         }
-    }, [page]);
+    }, [page, statusFilter]);
 
     useEffect(() => {
         void Promise.resolve().then(loadReports);
@@ -97,10 +104,26 @@ export default function AdminReviewReports() {
 
     return (
         <>
+        <div className="admin-filter-form panel">
+            <label>
+                <span>Report status</span>
+                <select
+                    value={statusFilter}
+                    onChange={(event) => {
+                        setStatusFilter(event.target.value);
+                        setPage(1);
+                    }}
+                >
+                    {REVIEW_REPORT_STATUSES.map((option) => (
+                        <option key={option.value} value={option.value}>{option.label}</option>
+                    ))}
+                </select>
+            </label>
+        </div>
         <section className="panel admin-review-reports">
             <div className="panel-heading">
                 <h2>Reported member reviews</h2>
-                <span>{reports.length} report{reports.length === 1 ? "" : "s"} on this page</span>
+                <span>{totalCount} report{totalCount === 1 ? "" : "s"}</span>
             </div>
             {error && <p className="review-error" role="alert">{error}</p>}
             {!reports.length ? (

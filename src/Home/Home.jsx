@@ -66,10 +66,10 @@ function Home() {
                         </p>
 
                         <div className="hero-buttons">
-                            <Link to="/login" className="primary-btn">
+                            <Link to="/resources" className="primary-btn">
                                 Explore resources <span aria-hidden="true">→</span>
                             </Link>
-                            <Link to="/login" className="secondary-btn">
+                            <Link to="/signup" className="secondary-btn">
                                 Start sharing
                             </Link>
                         </div>
