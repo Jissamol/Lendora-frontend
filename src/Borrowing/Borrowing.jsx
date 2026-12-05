@@ -380,6 +380,8 @@ export function BorrowRequestDetails() {
         try {
             const { data } = await api.post(`/api/borrow-requests/${id}/${action}/`);
             setRequest(data);
+            const { data: updatedDisputes } = await api.get(`/api/borrow-requests/${id}/disputes/`);
+            setDisputeData(updatedDisputes);
             setNotice("Borrow request updated.");
         } catch (requestError) {
             setError(getErrorMessage(requestError));
@@ -480,6 +482,14 @@ export function BorrowRequestDetails() {
                             <p>{request.message}</p>
                             {request.purpose && <><h2>Borrowing purpose</h2><p>{request.purpose}</p></>}
                         </section>
+                        {request.viewer_is_borrower
+                            && request.status === "approved"
+                            && !canConfirmCollection
+                            && request.start_date > todayInputValue() && (
+                                <p className="record-note" role="status">
+                                    Collection can be confirmed starting on {request.start_date}.
+                                </p>
+                            )}
                         <div className="borrow-detail-actions">
                             {action.map((name) => (
                                 <button
