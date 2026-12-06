@@ -1,0 +1,173 @@
+.ui-loading {
+    min-height: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    margin: 0;
+    padding: 18px;
+    color: #53665b;
+    text-align: center;
+}
+
+.ui-loading-spinner {
+    width: 18px;
+    height: 18px;
+    flex: 0 0 18px;
+    border: 2px solid #d5e5d8;
+    border-top-color: #176b43;
+    border-radius: 50%;
+    animation: ui-spin 750ms linear infinite;
+}
+
+.ui-skeleton-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: 18px;
+}
+
+.ui-skeleton-grid.resource-grid {
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+}
+
+.ui-visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.ui-skeleton-card {
+    overflow: hidden;
+    border: 1px solid #e3ebe2;
+    border-radius: 17px;
+    background: #fff;
+}
+
+.ui-skeleton-image,
+.ui-skeleton-line {
+    background: linear-gradient(90deg, #edf2ed 25%, #f7faf7 45%, #edf2ed 65%);
+    background-size: 300% 100%;
+    animation: ui-shimmer 1.4s ease-in-out infinite;
+}
+
+.ui-skeleton-image {
+    height: 180px;
+}
+
+.ui-skeleton-content {
+    display: grid;
+    gap: 12px;
+    padding: 16px;
+}
+
+.ui-skeleton-line {
+    height: 12px;
+    border-radius: 999px;
+}
+
+.ui-skeleton-line.short {
+    width: 34%;
+}
+
+.ui-skeleton-line.medium {
+    width: 68%;
+}
+
+.ui-skeleton-line.footer {
+    width: 48%;
+    margin-top: 10px;
+}
+
+.ui-dialog-backdrop {
+    position: fixed;
+    z-index: 2000;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 20px;
+    background: rgb(18 38 28 / 52%);
+}
+
+.ui-confirm-dialog {
+    width: min(100%, 440px);
+    padding: 24px;
+    border: 1px solid #e3ebe2;
+    border-radius: 16px;
+    background: #fff;
+    box-shadow: 0 22px 65px rgb(18 38 28 / 24%);
+}
+
+.ui-confirm-dialog h2 {
+    margin: 0;
+    color: #173a2b;
+    font-size: 20px;
+}
+
+.ui-confirm-dialog p {
+    margin: 10px 0 22px;
+    color: #53665b;
+    font-size: 14px;
+    line-height: 1.6;
+}
+
+.ui-confirm-actions {
+    display: flex;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 9px;
+}
+
+.ui-confirm-actions button {
+    min-height: 42px;
+    padding: 9px 14px;
+    border: 1px solid #d5dfd6;
+    border-radius: 9px;
+    background: #fff;
+    color: #244635;
+    cursor: pointer;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.ui-confirm-actions .ui-confirm-accept {
+    border-color: #176b43;
+    background: #176b43;
+    color: #fff;
+}
+
+.ui-confirm-actions .ui-confirm-accept.danger {
+    border-color: #9c3e34;
+    background: #9c3e34;
+}
+
+@keyframes ui-spin {
+    to { transform: rotate(360deg); }
+}
+
+@keyframes ui-shimmer {
+    to { background-position: -150% 0; }
+}
+
+@media (max-width: 480px) {
+    .ui-confirm-dialog {
+        padding: 20px;
+    }
+
+    .ui-confirm-actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ui-loading-spinner,
+    .ui-skeleton-image,
+    .ui-skeleton-line {
+        animation: none;
+    }
+}

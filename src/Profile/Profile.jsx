@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, CalendarDays, Camera, MapPin, Pencil, UserRound } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import api, { API_URL } from "../auth/api.js";
+import { getErrorMessage } from "../auth/errors.js";
 import { ProfileReviewsSection } from "../Reviews/Reviews.jsx";
+import { LoadingState } from "../UI/Feedback.jsx";
 import "./Profile.css";
 
 const EMPTY_FORM = {
@@ -13,18 +15,6 @@ const EMPTY_FORM = {
     city: "",
     location: "",
 };
-
-function getErrorMessage(error) {
-    const data = error.response?.data;
-    if (typeof data?.detail === "string") return data.detail;
-    if (data && typeof data === "object") {
-        const firstError = Object.values(data)
-            .flat(Infinity)
-            .find((value) => typeof value === "string");
-        if (firstError) return firstError;
-    }
-    return error.message || "Something went wrong. Please try again.";
-}
 
 function formatDate(value) {
     if (!value) return "Not available";
@@ -213,7 +203,7 @@ export function MyProfilePage() {
         return <main className="profile-page"><ProfileTopbar /><p className="profile-message error" role="alert">{error}</p></main>;
     }
     if (!profile) {
-        return <main className="profile-page"><ProfileTopbar /><p className="profile-message" role="status">Loading your profile…</p></main>;
+        return <main className="profile-page"><ProfileTopbar /><LoadingState label="Loading your profile…" /></main>;
     }
     return <main className="profile-page"><ProfilePage profile={profile} own /></main>;
 }
@@ -224,6 +214,7 @@ export function EditProfilePage() {
     const [form, setForm] = useState(EMPTY_FORM);
     const [picture, setPicture] = useState(null);
     const [removePicture, setRemovePicture] = useState(false);
+    const [currentPassword, setCurrentPassword] = useState("");
     const [previewUrl, setPreviewUrl] = useState("");
     const previewObjectUrl = useRef("");
     const [loading, setLoading] = useState(true);
@@ -297,6 +288,10 @@ export function EditProfilePage() {
         setNotice("");
     }
 
+    const emailChanged = Boolean(
+        profile && profile.email?.trim().toLowerCase() !== form.email.trim().toLowerCase()
+    );
+
     async function submit(event) {
         event.preventDefault();
         setBusy(true);
@@ -304,6 +299,7 @@ export function EditProfilePage() {
         setNotice("");
         const payload = new FormData();
         Object.entries(form).forEach(([key, value]) => payload.append(key, value));
+        if (emailChanged) payload.append("current_password", currentPassword);
         if (picture) payload.append("profile_picture", picture);
         if (removePicture) payload.append("remove_profile_picture", "true");
         try {
@@ -317,11 +313,14 @@ export function EditProfilePage() {
                 city: data.city || "",
                 location: data.location || "",
             });
+            setCurrentPassword("");
             clearPicturePreview();
             setPicture(null);
             setRemovePicture(false);
             setPreviewUrl(imageUrl(data.profile_picture));
-            setNotice("Your profile has been updated.");
+            setNotice(emailChanged
+                ? "Your profile has been updated. You can use your new email address the next time you log in."
+                : "Your profile has been updated.");
         } catch (requestError) {
             setError(getErrorMessage(requestError));
         } finally {
@@ -330,7 +329,7 @@ export function EditProfilePage() {
     }
 
     if (loading) {
-        return <main className="profile-page"><ProfileTopbar backTo="/my-profile" backLabel="My profile" /><p className="profile-message" role="status">Loading your profile…</p></main>;
+        return <main className="profile-page"><ProfileTopbar backTo="/my-profile" backLabel="My profile" /><LoadingState label="Loading your profile…" /></main>;
     }
     if (!profile) {
         return <main className="profile-page"><ProfileTopbar backTo="/my-profile" backLabel="My profile" /><p className="profile-message error" role="alert">{error || "Unable to load your profile."}</p></main>;
@@ -399,6 +398,19 @@ export function EditProfilePage() {
                             Email
                             <input name="email" type="email" value={form.email} onChange={updateField} maxLength="150" autoComplete="email" required />
                         </label>
+                        {emailChanged && (
+                            <label>
+                                Current password <span>Required to change email</span>
+                                <input
+                                    name="current_password"
+                                    type="password"
+                                    value={currentPassword}
+                                    onChange={(event) => setCurrentPassword(event.target.value)}
+                                    autoComplete="current-password"
+                                    required
+                                />
+                            </label>
+                        )}
                         <label>
                             Phone number <span>Private</span>
                             <input name="phone_number" type="tel" value={form.phone_number} onChange={updateField} maxLength="32" autoComplete="tel" />
@@ -452,7 +464,7 @@ export function PublicUserProfilePage() {
     }, [id]);
 
     if (result.id !== id) {
-        return <main className="profile-page"><ProfileTopbar /><p className="profile-message" role="status">Loading member profile…</p></main>;
+        return <main className="profile-page"><ProfileTopbar /><LoadingState label="Loading member profile…" /></main>;
     }
     if (result.error || !result.profile) {
         return <main className="profile-page"><ProfileTopbar /><p className="profile-message error" role="alert">{result.error || "This profile could not be found."}</p></main>;

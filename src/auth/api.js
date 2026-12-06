@@ -1,15 +1,34 @@
 import axios from "axios";
-import { clearAuthTokens, getAccessToken, getRefreshToken } from "./auth.js";
+import { clearAuthTokens, getAccessToken, getRefreshToken, refreshAccessToken } from "./auth.js";
+import { API_URL } from "./apiConfig.js";
 
-export const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
+export { API_URL };
 
 const api = axios.create({
     baseURL: API_URL,
 });
 
-let refreshRequest;
+function isPublicRoute(pathname) {
+    return (
+        pathname === "/"
+        || pathname === "/login"
+        || pathname === "/signup"
+        || pathname === "/register"
+        || pathname === "/verify-email"
+        || pathname === "/resend-verification"
+        || pathname === "/forgot-password"
+        || pathname === "/reset-password"
+        || pathname === "/resources"
+        || pathname === "/community"
+        || /^\/resources\/\d+$/.test(pathname)
+        || /^\/profiles\/\d+$/.test(pathname)
+    );
+}
 
 api.interceptors.request.use((config) => {
+    if (config._skipAuth) {
+        return config;
+    }
     const token = getAccessToken();
     if (token) {
         config.headers.Authorization = `Bearer ${token}`;
@@ -34,33 +53,33 @@ api.interceptors.response.use(
         const refreshToken = getRefreshToken();
         if (!refreshToken) {
             clearAuthTokens();
+            if (isPublicRoute(window.location.pathname) && request.method?.toLowerCase() === "get") {
+                delete request.headers?.Authorization;
+                request._skipAuth = true;
+                return api(request);
+            }
             if (window.location.pathname !== "/login") {
                 window.location.assign("/login");
             }
             return Promise.reject(error);
         }
 
-        try {
-            refreshRequest ||= axios.post(`${API_URL}/api/auth/refresh/`, {
-                refresh: refreshToken,
-            });
-            const response = await refreshRequest;
-            const accessToken = response.data.access;
-            localStorage.setItem("accessToken", accessToken);
-            if (response.data.refresh) {
-                localStorage.setItem("refreshToken", response.data.refresh);
-            }
+        const accessToken = await refreshAccessToken();
+        if (accessToken) {
             request.headers.Authorization = `Bearer ${accessToken}`;
             return api(request);
-        } catch (refreshError) {
-            clearAuthTokens();
-            if (window.location.pathname !== "/login") {
-                window.location.assign("/login");
-            }
-            return Promise.reject(refreshError);
-        } finally {
-            refreshRequest = undefined;
         }
+
+        clearAuthTokens();
+        if (isPublicRoute(window.location.pathname) && request.method?.toLowerCase() === "get") {
+            delete request.headers?.Authorization;
+            request._skipAuth = true;
+            return api(request);
+        }
+        if (window.location.pathname !== "/login") {
+            window.location.assign("/login");
+        }
+        return Promise.reject(error);
     },
 );
 

@@ -13,7 +13,7 @@ function Navbar() {
                 <div className="nav-actions">
                     <Link to="/community" className="login-btn">Community</Link>
                     <Link to="/login" className="login-btn">Login</Link>
-                    <Link to="/login" className="signup-btn">
+                    <Link to="/signup" className="signup-btn">
                         Get Started
                     </Link>
                 </div>

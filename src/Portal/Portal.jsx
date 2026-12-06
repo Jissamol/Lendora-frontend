@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
-import { authFetch, logout } from "../auth/auth.js";
+import api from "../auth/api.js";
+import { logout } from "../auth/auth.js";
+import { LoadingState } from "../UI/Feedback.jsx";
 import AdminDashboard from "./AdminDashboard.jsx";
 import BorrowerDashboard from "./BorrowerDashboard.jsx";
 import LenderDashboard from "./LenderDashboard.jsx";
@@ -19,13 +21,17 @@ function Portal({ role }) {
     const [failed, setFailed] = useState(false);
 
     useEffect(() => {
-        authFetch("/api/auth/me/")
-            .then((response) => {
-                if (!response.ok) throw new Error("Session expired");
-                return response.json();
+        let active = true;
+        api.get("/api/auth/me/")
+            .then(({ data }) => {
+                if (active) setUser(data);
             })
-            .then(setUser)
-            .catch(() => setFailed(true));
+            .catch(() => {
+                if (active) setFailed(true);
+            });
+        return () => {
+            active = false;
+        };
     }, []);
 
     if (!localStorage.getItem("accessToken") || localStorage.getItem("userRole") !== role) {
@@ -37,7 +43,7 @@ function Portal({ role }) {
     }
 
     if (!user) {
-        return <main className="portal-page"><p className="portal-loading">Loading your dashboard…</p></main>;
+        return <main className="portal-page"><LoadingState label="Loading your dashboard…" /></main>;
     }
 
     if (user.role !== role) {

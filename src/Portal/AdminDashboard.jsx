@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
     Activity,
+    ArrowRight,
     Flag,
     LayoutDashboard,
     Package,
@@ -11,14 +12,18 @@ import {
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import api from "../auth/api.js";
+import { getErrorMessage } from "../auth/errors.js";
 import AdminReviewReports from "../Reviews/AdminReviewReports.jsx";
 import { EvidenceGallery } from "../Reports/Reports.jsx";
+import { LoadingState } from "../UI/Feedback.jsx";
+import { useConfirmDialog } from "../UI/useConfirmDialog.jsx";
 import DashboardLayout, { EmptyState, StatusPill } from "./DashboardLayout.jsx";
 
 const NAV = [
     { id: "overview", label: "Overview", title: "Platform overview", detail: "Live community statistics, platform trends, and recent admin actions.", icon: LayoutDashboard },
     { id: "users", label: "Users", title: "Manage users", detail: "Search member accounts, review activity, and manage account access.", icon: Users },
     { id: "listings", label: "Listings", title: "Manage listings", detail: "Review all resource listings and manage availability or removal.", icon: Package },
+    { id: "borrowings", label: "Borrowings", title: "Borrowings & overdue", detail: "Monitor active, pending, completed, and overdue borrowing requests.", icon: Activity },
     { id: "categories", label: "Categories", title: "Manage categories", detail: "Review categories and the listings associated with each one.", icon: Tags },
     { id: "reports", label: "Listing reports", title: "Reported listings", detail: "Review member reports and record moderation decisions.", icon: Flag },
     { id: "community-reports", label: "Community reports", title: "Report management", detail: "Review reports about listings, accounts, and borrowing transactions.", icon: Flag },
@@ -60,16 +65,17 @@ const COMMUNITY_REPORT_STATUSES = [
     { value: "resolved", label: "Resolved" },
     { value: "rejected", label: "Rejected" },
 ];
-
-function getErrorMessage(error) {
-    const data = error.response?.data;
-    if (typeof data?.detail === "string") return data.detail;
-    if (data && typeof data === "object") {
-        const firstError = Object.values(data).flat(Infinity).find((value) => typeof value === "string");
-        if (firstError) return firstError;
-    }
-    return error.message || "The admin request failed. Please try again.";
-}
+const BORROWING_STATUSES = [
+    { value: "", label: "All borrowing states" },
+    { value: "overdue", label: "Overdue" },
+    { value: "active", label: "Active" },
+    { value: "return_requested", label: "Return requested" },
+    { value: "approved", label: "Approved" },
+    { value: "pending", label: "Pending" },
+    { value: "completed", label: "Completed" },
+    { value: "cancelled", label: "Cancelled" },
+    { value: "rejected", label: "Rejected" },
+];
 
 function formatWhen(value) {
     return value
@@ -85,6 +91,10 @@ function formatWhen(value) {
 
 function formatDate(value) {
     return value ? new Date(value).toLocaleDateString() : "—";
+}
+
+function hideRecordIds(summary) {
+    return (summary || "").replace(/\s+#\d+\b/g, "").trim();
 }
 
 function Pagination({ page, pageCount, onChange, label }) {
@@ -128,6 +138,7 @@ function BarChart({ title, items, valueKey, nameKey = "month", emptyMessage = "N
 }
 
 function AdminDashboard({ user, onLogout }) {
+    const { confirm, dialog } = useConfirmDialog();
     const [section, setSection] = useState("overview");
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
@@ -150,8 +161,15 @@ function AdminDashboard({ user, onLogout }) {
     const [disputes, setDisputes] = useState(EMPTY_PAGE);
     const [disputeStatus, setDisputeStatus] = useState("open");
     const [disputePage, setDisputePage] = useState(1);
+    const [borrowings, setBorrowings] = useState(EMPTY_PAGE);
+    const [borrowingStatus, setBorrowingStatus] = useState("overdue");
+    const [borrowingSearch, setBorrowingSearch] = useState("");
+    const [appliedBorrowingSearch, setAppliedBorrowingSearch] = useState("");
+    const [borrowingPage, setBorrowingPage] = useState(1);
+    const [activityPage, setActivityPage] = useState(1);
     const [selectedUser, setSelectedUser] = useState(null);
     const [userDetailLoading, setUserDetailLoading] = useState(false);
+    const userDialogTrigger = useRef(null);
     const [resolutions, setResolutions] = useState({});
     const [busyId, setBusyId] = useState(null);
     const [refresh, setRefresh] = useState(0);
@@ -195,12 +213,21 @@ function AdminDashboard({ user, onLogout }) {
                     params: { page: disputePage, status: disputeStatus || undefined },
                 });
                 setDisputes(data);
+            } else if (section === "borrowings") {
+                const { data } = await api.get("/api/admin/borrow-requests/", {
+                    params: {
+                        page: borrowingPage,
+                        status: borrowingStatus || undefined,
+                        search: appliedBorrowingSearch || undefined,
+                    },
+                });
+                setBorrowings(data);
             } else if (section === "activity") {
-                const { data } = await api.get("/api/admin/activity/", { params: { page: 1 } });
+                const { data } = await api.get("/api/admin/activity/", { params: { page: activityPage } });
                 setActivity(data);
             }
         } catch (requestError) {
-            setError(getErrorMessage(requestError));
+            setError(getErrorMessage(requestError, "The admin request failed. Please try again."));
         } finally {
             setLoading(false);
         }
@@ -216,11 +243,22 @@ function AdminDashboard({ user, onLogout }) {
         communityReportPage,
         disputeStatus,
         disputePage,
+        borrowingStatus,
+        appliedBorrowingSearch,
+        borrowingPage,
+        activityPage,
     ]);
 
     useEffect(() => {
         void Promise.resolve().then(loadSection);
     }, [loadSection, refresh]);
+
+    useEffect(() => {
+        if (!selectedUser && !userDetailLoading && userDialogTrigger.current instanceof HTMLElement) {
+            userDialogTrigger.current.focus();
+            userDialogTrigger.current = null;
+        }
+    }, [selectedUser, userDetailLoading]);
 
     function changeSection(nextSection) {
         setNotice("");
@@ -229,6 +267,7 @@ function AdminDashboard({ user, onLogout }) {
     }
 
     async function viewUser(userId) {
+        userDialogTrigger.current = document.activeElement;
         setSelectedUser(null);
         setUserDetailLoading(true);
         setError("");
@@ -248,7 +287,12 @@ function AdminDashboard({ user, onLogout }) {
         const confirmation = suspend
             ? `Suspend ${person.name}'s account? They will no longer be able to sign in.`
             : `Reactivate ${person.name}'s account?`;
-        if (!window.confirm(confirmation)) return;
+        if (!(await confirm({
+            title: `${suspend ? "Suspend" : "Reactivate"} this account?`,
+            message: confirmation,
+            confirmLabel: suspend ? "Suspend account" : "Reactivate account",
+            danger: suspend,
+        }))) return;
         setBusyId(person.id);
         setError("");
         setNotice("");
@@ -272,7 +316,7 @@ function AdminDashboard({ user, onLogout }) {
         setError("");
         try {
             await api.patch(`/api/admin/resource-reports/${report.id}/`, { status: nextStatus });
-            setNotice(`Listing report #${report.id} marked ${nextStatus}.`);
+            setNotice(`Listing report marked ${nextStatus}.`);
             setRefresh((current) => current + 1);
         } catch (requestError) {
             setError(getErrorMessage(requestError));
@@ -290,7 +334,7 @@ function AdminDashboard({ user, onLogout }) {
                 status: nextStatus,
                 admin_response: communityResponses[report.id] ?? report.admin_response ?? "",
             });
-            setNotice(`Report #${report.id} marked ${nextStatus.replaceAll("_", " ")}.`);
+            setNotice(`Report marked ${nextStatus.replaceAll("_", " ")}.`);
             setRefresh((current) => current + 1);
         } catch (requestError) {
             setError(getErrorMessage(requestError));
@@ -312,7 +356,7 @@ function AdminDashboard({ user, onLogout }) {
                 status: nextStatus,
                 resolution,
             });
-            setNotice(`Dispute #${dispute.id} marked ${nextStatus}.`);
+            setNotice(`Dispute marked ${nextStatus}.`);
             setRefresh((current) => current + 1);
         } catch (requestError) {
             setError(getErrorMessage(requestError));
@@ -328,9 +372,9 @@ function AdminDashboard({ user, onLogout }) {
     const cards = [
         { label: "Registered users", value: stats.total_users, sub: `${stats.active_users || 0} active`, section: "users", icon: Users },
         { label: "Resources", value: stats.total_resources, sub: `${stats.available_resources || 0} available`, section: "listings", icon: Package },
-        { label: "Active borrowings", value: stats.active_borrowings, sub: `${stats.pending_requests || 0} requests pending`, section: "disputes", icon: Activity },
-        { label: "Overdue resources", value: stats.overdue_resources, sub: "Currently overdue", section: "disputes", icon: Scale },
-        { label: "Completed transactions", value: stats.completed_transactions, sub: "All-time completed", section: "disputes", icon: LayoutDashboard },
+        { label: "Active borrowings", value: stats.active_borrowings, sub: `${stats.pending_requests || 0} requests pending`, section: "borrowings", icon: Activity },
+        { label: "Overdue resources", value: stats.overdue_resources, sub: "Currently overdue", section: "borrowings", icon: Scale },
+        { label: "Completed transactions", value: stats.completed_transactions, sub: "All-time completed", section: "borrowings", icon: LayoutDashboard },
         { label: "Reported listings", value: stats.reported_listings, sub: `${openReports} open reports`, section: "reports", icon: Flag },
         { label: "Community reports", value: stats.community_reports, sub: `${stats.open_community_reports || 0} open reports`, section: "community-reports", icon: Flag },
         { label: "Open disputes", value: stats.open_disputes, sub: "Open or investigating", section: "disputes", icon: Scale },
@@ -347,7 +391,7 @@ function AdminDashboard({ user, onLogout }) {
             {error && <p className="admin-message error" role="alert">{error}</p>}
             {notice && <p className="admin-message success" role="status">{notice}</p>}
             {loading ? (
-                <p className="admin-loading" role="status">Loading live community data…</p>
+                <LoadingState label="Loading live community data…" />
             ) : (
                 <>
                     {section === "overview" && (
@@ -470,11 +514,101 @@ function AdminDashboard({ user, onLogout }) {
                         </section>
                     )}
 
+                    {section === "borrowings" && (
+                        <>
+                            <form
+                                className="admin-filter-form panel"
+                                onSubmit={(event) => {
+                                    event.preventDefault();
+                                    setBorrowingPage(1);
+                                    setAppliedBorrowingSearch(borrowingSearch.trim());
+                                    setRefresh((current) => current + 1);
+                                }}
+                            >
+                                <label>
+                                    <span>Search borrowings</span>
+                                    <input
+                                        type="search"
+                                        value={borrowingSearch}
+                                        maxLength="100"
+                                        onChange={(event) => setBorrowingSearch(event.target.value)}
+                                        placeholder="Resource, borrower, or lender"
+                                    />
+                                </label>
+                                <label>
+                                    <span>Status</span>
+                                    <select
+                                        value={borrowingStatus}
+                                        onChange={(event) => {
+                                            setBorrowingStatus(event.target.value);
+                                            setBorrowingPage(1);
+                                        }}
+                                    >
+                                        {BORROWING_STATUSES.map((option) => (
+                                            <option key={option.value} value={option.value}>{option.label}</option>
+                                        ))}
+                                    </select>
+                                </label>
+                                <button className="primary-action" type="submit">Filter</button>
+                            </form>
+                            <section className="panel">
+                                <div className="panel-heading">
+                                    <h2>Borrowing requests</h2>
+                                    <span>{borrowings.count} requests</span>
+                                </div>
+                                {!borrowings.results?.length ? (
+                                    <EmptyState title="No borrowings found" detail="Borrowing requests matching this filter will appear here." />
+                                ) : (
+                                    <ul className="record-list">
+                                        {borrowings.results.map((item) => (
+                                            <li key={item.id}>
+                                                <div className="admin-record-content">
+                                                    <div className="review-card-heading">
+                                                        <strong>{item.resource_title}</strong>
+                                                        <StatusPill status={item.status} />
+                                                    </div>
+                                                    <p>{item.borrower_name} (borrower) · {item.lender_name} (lender)</p>
+                                                    <p className="record-note">Period: {item.start_date} – {item.expected_return_date}</p>
+                                                </div>
+                                                <div className="row-actions">
+                                                    <Link className="secondary-action" to={`/borrow-requests/${item.id}`}>View request</Link>
+                                                    <Link className="secondary-action" to={`/resources/${item.resource_id}`}>View resource</Link>
+                                                </div>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
+                                <Pagination
+                                    page={borrowingPage}
+                                    pageCount={pageCount(borrowings)}
+                                    onChange={setBorrowingPage}
+                                    label="Borrowing"
+                                />
+                            </section>
+                        </>
+                    )}
+
                     {section === "categories" && (
-                        <section className="panel">
-                            <h2>Resource categories</h2>
-                            <p className="dashboard-intro">Manage categories and see how many resources currently use each one. Categories with linked resources cannot be deleted.</p>
-                            <Link className="primary-action" to="/manage-categories">Open category manager</Link>
+                        <section className="panel admin-category-card">
+                            <span className="admin-category-icon" aria-hidden="true">
+                                <Tags size={25} />
+                            </span>
+                            <div className="admin-category-copy">
+                                <p className="admin-category-eyebrow">Resource catalog</p>
+                                <h2>Keep listings easy to discover</h2>
+                                <p>Organize community listings with clear, helpful categories.</p>
+                                <div className="admin-category-tip">
+                                    <strong>Good to know</strong>
+                                    <span>Categories linked to existing resources can’t be deleted.</span>
+                                </div>
+                            </div>
+                            <div className="admin-category-action">
+                                <Link className="primary-action" to="/manage-categories">
+                                    Open category manager
+                                    <ArrowRight size={17} aria-hidden="true" />
+                                </Link>
+                                <small>Create, edit, and review categories</small>
+                            </div>
                         </section>
                     )}
 
@@ -513,9 +647,11 @@ function AdminDashboard({ user, onLogout }) {
                                                     )}
                                                 </div>
                                                 <div className="row-actions">
-                                                    {report.status === "open" && (
+                                                    {["open", "reviewed"].includes(report.status) && (
                                                         <>
-                                                            <button className="secondary-action" type="button" disabled={busyId === report.id} onClick={() => updateReport(report, "reviewed")}>Mark reviewed</button>
+                                                            {report.status === "open" && (
+                                                                <button className="secondary-action" type="button" disabled={busyId === report.id} onClick={() => updateReport(report, "reviewed")}>Mark reviewed</button>
+                                                            )}
                                                             <button className="primary-action" type="button" disabled={busyId === report.id} onClick={() => updateReport(report, "resolved")}>Resolve report</button>
                                                             <button className="danger-action" type="button" disabled={busyId === report.id} onClick={() => updateReport(report, "dismissed")}>Dismiss</button>
                                                         </>
@@ -572,7 +708,7 @@ function AdminDashboard({ user, onLogout }) {
                                                     {report.borrow_request && (
                                                         <p>
                                                             <Link to={`/borrow-requests/${report.borrow_request.id}`}>
-                                                                Request #{report.borrow_request.id} · {report.borrow_request.resource_title}
+                                                                Borrowing: {report.borrow_request.resource_title}
                                                             </Link>
                                                         </p>
                                                     )}
@@ -679,7 +815,7 @@ function AdminDashboard({ user, onLogout }) {
                                                         <StatusPill status={dispute.status} />
                                                     </div>
                                                     <p>
-                                                        <Link to={`/borrow-requests/${dispute.borrow_request_id}`}>Request #{dispute.borrow_request_id} · {dispute.resource_title}</Link>
+                                                        <Link to={`/borrow-requests/${dispute.borrow_request_id}`}>Borrowing: {dispute.resource_title}</Link>
                                                         {" · "}{formatWhen(dispute.created_at)}
                                                     </p>
                                                     <p>{dispute.borrower_name} (borrower) · {dispute.lender_name} (lender)</p>
@@ -721,11 +857,20 @@ function AdminDashboard({ user, onLogout }) {
                     )}
 
                     {section === "activity" && (
-                        <ActivityList items={activity.results || []} title="Recorded admin actions" />
+                        <>
+                            <ActivityList items={activity.results || []} title="Recorded admin actions" />
+                            <Pagination
+                                page={activityPage}
+                                pageCount={pageCount(activity)}
+                                onChange={setActivityPage}
+                                label="Activity"
+                            />
+                        </>
                     )}
                 </>
             )}
 
+            {dialog}
             {(selectedUser || userDetailLoading) && (
                 <div className="admin-modal-backdrop" role="presentation" onClick={() => { setSelectedUser(null); setUserDetailLoading(false); }}>
                     <section
@@ -734,13 +879,33 @@ function AdminDashboard({ user, onLogout }) {
                         aria-modal="true"
                         aria-labelledby="admin-user-dialog-title"
                         onClick={(event) => event.stopPropagation()}
+                        onKeyDown={(event) => {
+                            if (event.key === "Escape") {
+                                setSelectedUser(null);
+                                setUserDetailLoading(false);
+                                return;
+                            }
+                            if (event.key !== "Tab") return;
+                            const focusable = event.currentTarget.querySelectorAll(
+                                'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+                            );
+                            const first = focusable[0];
+                            const last = focusable[focusable.length - 1];
+                            if (event.shiftKey && document.activeElement === first) {
+                                event.preventDefault();
+                                last.focus();
+                            } else if (!event.shiftKey && document.activeElement === last) {
+                                event.preventDefault();
+                                first.focus();
+                            }
+                        }}
                     >
                         <div className="panel-heading">
                             <h2 id="admin-user-dialog-title">User activity</h2>
-                            <button className="text-button" type="button" onClick={() => setSelectedUser(null)}>Close</button>
+                            <button className="text-button" type="button" autoFocus onClick={() => setSelectedUser(null)}>Close</button>
                         </div>
                         {userDetailLoading ? (
-                            <p role="status">Loading member activity…</p>
+                            <LoadingState label="Loading member activity…" />
                         ) : selectedUser && (
                             <>
                                 <p><strong>{selectedUser.name}</strong> · {selectedUser.email}</p>
@@ -786,7 +951,7 @@ function ActivityList({ items, title }) {
                 <ul className="activity-list">
                     {items.map((item) => (
                         <li key={item.id}>
-                            <span><strong>{item.actor_name || "Community admin"}</strong> · {item.summary}</span>
+                            <span><strong>{item.actor_name || "Community admin"}</strong> · {hideRecordIds(item.summary)}</span>
                             <time dateTime={item.created_at}>{formatWhen(item.created_at)}</time>
                         </li>
                     ))}

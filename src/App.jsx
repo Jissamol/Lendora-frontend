@@ -1,4 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import ErrorBoundary from './UI/ErrorBoundary.jsx'
 import Home from './Home/Home.jsx'
 import Login from './Login/Login.jsx'
 import Portal from './Portal/Portal.jsx'
@@ -18,15 +19,26 @@ import { NotificationsPage } from './Notifications/Notifications.jsx'
 import { EditProfilePage, MyProfilePage, PublicUserProfilePage } from './Profile/Profile.jsx'
 import { MyReportsPage, SubmitReportPage } from './Reports/Reports.jsx'
 import CommunityDashboard from './Community/CommunityDashboard.jsx'
+import {
+  ForgotPasswordPage,
+  ResendVerificationEmailPage,
+  ResetPasswordPage,
+  VerifyEmailPage,
+} from './Login/AuthFlows.jsx'
 
 function App() {
   return (
     <BrowserRouter>
+      <ErrorBoundary>
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/login" element={<Login />} />
         <Route path="/signup" element={<Signup />} />
         <Route path="/register" element={<Signup />} />
+        <Route path="/verify-email" element={<VerifyEmailPage />} />
+        <Route path="/resend-verification" element={<ResendVerificationEmailPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/resources" element={<ResourceBrowser />} />
         <Route path="/community" element={<CommunityDashboard />} />
         <Route path="/favorites" element={<RequireResourceAuth><ResourceFavorites /></RequireResourceAuth>} />
@@ -48,6 +60,7 @@ function App() {
         <Route path="/admin-portal" element={<Portal role="admin" />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </ErrorBoundary>
     </BrowserRouter>
   )
 }

@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { PasswordField } from "./AuthFlows.jsx";
+import { API_URL } from "../auth/apiConfig.js";
 import "./Login.css";
-
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
 function Login() {
     const [email, setEmail] = useState("");
@@ -57,7 +57,9 @@ function Login() {
                 <p className="auth-description">Sign in to find and share resources in your community.</p>
 
                 {new URLSearchParams(location.search).has("registered") && (
-                    <p className="auth-success" role="status">Your account is ready. Please log in.</p>
+                    <p className="auth-success" role="status">
+                        Your account has been created. You can log in now.
+                    </p>
                 )}
                 {error && <p className="auth-error" role="alert">{error}</p>}
 
@@ -73,15 +75,16 @@ function Login() {
                     />
 
                     <label htmlFor="login-password">Password</label>
-                    <input
+                    <PasswordField
                         id="login-password"
-                        type="password"
                         autoComplete="current-password"
-                        required
                         value={password}
                         onChange={(event) => setPassword(event.target.value)}
                     />
 
+                    <div className="auth-support-links">
+                        <Link to="/forgot-password">Forgot password?</Link>
+                    </div>
                     <button className="auth-submit" type="submit" disabled={isSubmitting}>
                         {isSubmitting ? "Logging in..." : "Log in"}
                     </button>

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { Bell, CheckCheck, Trash2 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import api from "../auth/api.js";
+import { LoadingState } from "../UI/Feedback.jsx";
+import { useConfirmDialog } from "../UI/useConfirmDialog.jsx";
 import "./Notifications.css";
 
 function getErrorMessage(error) {
@@ -127,6 +129,7 @@ export function NotificationBell() {
 
 export function NotificationsPage() {
     const navigate = useNavigate();
+    const { confirm, dialog } = useConfirmDialog();
     const [notifications, setNotifications] = useState([]);
     const [page, setPage] = useState(1);
     const [pages, setPages] = useState(1);
@@ -183,6 +186,13 @@ export function NotificationsPage() {
     }
 
     async function deleteNotification(notificationId) {
+        const accepted = await confirm({
+            title: "Delete this notification?",
+            message: "This notification will be permanently removed from your activity.",
+            confirmLabel: "Delete notification",
+            danger: true,
+        });
+        if (!accepted) return;
         setBusy(true);
         setError("");
         try {
@@ -217,7 +227,7 @@ export function NotificationsPage() {
             {notice && <p className="notification-notice" role="status">{notice}</p>}
             <section className="notification-page-list" aria-live="polite">
                 {loading ? (
-                    <p className="notification-empty" role="status">Loading notifications…</p>
+                    <LoadingState label="Loading notifications…" />
                 ) : !notifications.length ? (
                     <p className="notification-empty">You don’t have any notifications yet.</p>
                 ) : (
@@ -267,6 +277,7 @@ export function NotificationsPage() {
                     </button>
                 </nav>
             )}
+            {dialog}
         </main>
     );
 }

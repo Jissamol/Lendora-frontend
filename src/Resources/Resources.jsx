@@ -15,6 +15,7 @@ import {
     Trash2,
 } from "lucide-react";
 import api, { API_URL } from "../auth/api.js";
+import { getErrorMessage } from "../auth/errors.js";
 import {
     AIBorrowingAssistant,
     AIDescriptionGenerator,
@@ -22,7 +23,9 @@ import {
     AIRecommendations,
 } from "../AI/AIComponents.jsx";
 import { BorrowRequestForm } from "../Borrowing/Borrowing.jsx";
-import { ProfileReviewsSection } from "../Reviews/Reviews.jsx";
+import { ProfileReviewsSection, ResourceReviewsSection } from "../Reviews/Reviews.jsx";
+import { LoadingState, SkeletonGrid } from "../UI/Feedback.jsx";
+import { useConfirmDialog } from "../UI/useConfirmDialog.jsx";
 import "./Resources.css";
 
 const EMPTY_PAGE = { count: 0, results: [] };
@@ -50,15 +53,10 @@ const ResourceMap = lazy(() => import("./ResourceMaps.jsx").then((module) => ({
     default: module.ResourceMap,
 })));
 let discoveryOrigin = null;
-
-function getErrorMessage(error) {
-    const data = error.response?.data;
-    if (typeof data?.detail === "string") return data.detail;
-    if (data && typeof data === "object") {
-        const firstError = Object.values(data).flat(Infinity).find((value) => typeof value === "string");
-        if (firstError) return firstError;
-    }
-    return error.message || "Something went wrong. Please try again.";
+if (typeof window !== "undefined") {
+    window.addEventListener("lendora:auth-cleared", () => {
+        discoveryOrigin = null;
+    });
 }
 
 function useCategories(refresh = 0) {
@@ -193,10 +191,17 @@ function ResourceCard({
                             <select
                                 aria-label={`Availability for ${resource.title}`}
                                 value={resource.availability_status}
+                                disabled={resource.availability_status === "borrowed"}
                                 onChange={(event) => onAvailability(resource.id, event.target.value)}
                             >
                                 {Object.entries(AVAILABILITY_LABELS).map(([value, label]) => (
-                                    <option key={value} value={value}>{label}</option>
+                                    <option
+                                        key={value}
+                                        value={value}
+                                        disabled={["borrowed", "pending"].includes(value) && resource.availability_status !== value}
+                                    >
+                                        {label}
+                                    </option>
                                 ))}
                             </select>
                         </label>
@@ -249,9 +254,16 @@ export function ResourceBrowser() {
     const [state, setState] = useState(() => searchParams.get("state") || "");
     const [selectedLocation, setSelectedLocation] = useState(discoveryOrigin);
     const [showLocationPicker, setShowLocationPicker] = useState(false);
+    const [locationOptionsOpen, setLocationOptionsOpen] = useState(() => Boolean(
+        discoveryOrigin
+        || searchParams.has("location")
+        || searchParams.has("city")
+        || searchParams.has("state")
+        || searchParams.has("distance_km"),
+    ));
     const [savingLocation, setSavingLocation] = useState(false);
     const [locationNotice, setLocationNotice] = useState("");
-    const [customDistance, setCustomDistance] = useState("");
+    const [locationReady, setLocationReady] = useState(() => !localStorage.getItem("accessToken"));
     const [locating, setLocating] = useState(false);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
@@ -271,9 +283,14 @@ export function ResourceBrowser() {
     const page = Number(searchParams.get("page") || 1);
     const radiusChoices = ["1", "5", "10", "25"];
     const distanceChoice = radiusChoices.includes(distance) ? distance : distance ? "custom" : "";
+    const [customDistance, setCustomDistance] = useState(() => (
+        distance && !radiusChoices.includes(distance) ? distance : ""
+    ));
 
     useEffect(() => {
-        if (!localStorage.getItem("accessToken")) return undefined;
+        if (!localStorage.getItem("accessToken")) {
+            return undefined;
+        }
         let active = true;
         api.get("/api/auth/location/")
             .then(({ data }) => {
@@ -292,6 +309,9 @@ export function ResourceBrowser() {
             })
             .catch((requestError) => {
                 if (active) setError(getErrorMessage(requestError));
+            })
+            .finally(() => {
+                if (active) setLocationReady(true);
             });
         return () => {
             active = false;
@@ -314,6 +334,7 @@ export function ResourceBrowser() {
     }
 
     useEffect(() => {
+        if (!locationReady) return undefined;
         let active = true;
         const params = Object.fromEntries(new URLSearchParams(filterKey).entries());
         delete params.view;
@@ -349,7 +370,7 @@ export function ResourceBrowser() {
         return () => {
             active = false;
         };
-    }, [filterKey, origin, sort, aiSearch]);
+    }, [filterKey, origin, sort, aiSearch, locationReady]);
 
     function applySearch(event) {
         event.preventDefault();
@@ -525,7 +546,7 @@ export function ResourceBrowser() {
         <ResourceShell
             eyebrow="Share more, waste less"
             title="Find a resource nearby"
-            description="Search community listings by area or distance. Location is optional; choose a point manually or use browser location only when you want nearby results."
+            description="Find useful items shared by your neighbors. Search by name, then narrow results with a few simple filters."
             action={localStorage.getItem("accessToken") && (
                 <Link className="resource-button primary" to="/resources/new">
                     <PackagePlus size={17} aria-hidden="true" /> Add a resource
@@ -533,203 +554,231 @@ export function ResourceBrowser() {
             )}
         >
             <form className="resource-filters discovery-filters" onSubmit={applySearch}>
-                <label className="resource-search">
-                    <Search size={18} aria-hidden="true" />
-                    <input
-                        type="search"
-                        value={search}
-                        onChange={(event) => setSearch(event.target.value)}
-                        placeholder="Search resources..."
-                        aria-label="Search resources"
-                    />
-                    <button className="resource-button primary" type="submit">Search</button>
-                </label>
-                <label className="resource-ai-toggle">
-                    <input type="checkbox" checked={aiSearch} onChange={toggleAISearch} />
-                    <span>Use AI semantic search</span>
-                </label>
-                <label>
-                    <span>Category</span>
-                    <select value={category} onChange={(event) => updateFilter("category", event.target.value)}>
-                        <option value="">All categories</option>
-                        {categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-                    </select>
-                </label>
-                <label>
-                    <span>Condition</span>
-                    <select value={condition} onChange={(event) => updateFilter("condition", event.target.value)}>
-                        <option value="">Any condition</option>
-                        {Object.entries(CONDITION_LABELS).map(([value, label]) => (
-                            <option key={value} value={value}>{label}</option>
-                        ))}
-                    </select>
-                </label>
-                <label>
-                    <span>Availability</span>
-                    <select value={availability} onChange={(event) => updateFilter("availability", event.target.value, true)}>
-                        <option value="">Any availability</option>
-                        {Object.entries(AVAILABILITY_LABELS).map(([value, label]) => (
-                            <option key={value} value={value}>{label}</option>
-                        ))}
-                    </select>
-                </label>
-                <label>
-                    <span>Sort by</span>
-                    <select
-                        value={origin || sort !== "nearest" ? sort : "recent"}
-                        onChange={(event) => updateFilter("sort", event.target.value)}
-                    >
-                        <option value="recent">Recently added</option>
-                        <option value="oldest">Oldest first</option>
-                        <option value="alphabetical">Alphabetical</option>
-                        {origin && <option value="nearest">Nearest first</option>}
-                    </select>
-                </label>
-                {!origin && distance && (
-                    <p className="resource-filter-hint">
-                        Select a location to apply this radius filter.
-                    </p>
-                )}
-                <label className="resource-location-filter">
-                    <span>Approximate area</span>
-                    <input
-                        type="search"
-                        value={locationSearch}
-                        onChange={(event) => setLocationSearch(event.target.value)}
-                        placeholder="Neighborhood or town"
-                    />
-                </label>
-                <label>
-                    <span>City</span>
-                    <input
-                        type="search"
-                        value={city}
-                        onChange={(event) => setCity(event.target.value)}
-                        placeholder="Optional city"
-                    />
-                </label>
-                <label>
-                    <span>State / region</span>
-                    <input
-                        type="search"
-                        value={state}
-                        onChange={(event) => setState(event.target.value)}
-                        placeholder="Optional state or region"
-                    />
-                </label>
-                <label>
-                    <span>Within</span>
-                    <select
-                        value={distanceChoice}
-                        disabled={!origin}
-                        onChange={(event) => {
-                            if (event.target.value === "custom") {
-                                setCustomDistance(distanceChoice === "custom" ? distance : "");
-                                return;
-                            }
-                            setCustomDistance("");
-                            updateFilter("distance_km", event.target.value);
-                        }}
-                    >
-                        <option value="">Any distance</option>
-                        {radiusChoices.map((kilometers) => (
-                            <option key={kilometers} value={kilometers}>{kilometers} km</option>
-                        ))}
-                        <option value="custom">Custom radius</option>
-                    </select>
-                </label>
-                {distanceChoice === "custom" && (
-                    <label>
-                        <span>Custom radius (km)</span>
+                <div className="discovery-search-row">
+                    <label className="resource-search">
+                        <Search size={19} aria-hidden="true" />
                         <input
-                            type="number"
-                            min="0.1"
-                            max="500"
-                            step="0.1"
-                            disabled={!origin}
-                            value={customDistance || distance}
-                            onChange={(event) => setCustomDistance(event.target.value)}
-                            onBlur={() => {
-                                const value = Number(customDistance);
-                                if (customDistance && Number.isFinite(value) && value > 0 && value <= 500) {
-                                    updateFilter("distance_km", customDistance);
-                                }
-                            }}
-                            aria-label="Custom radius in kilometers"
+                            type="search"
+                            value={search}
+                            onChange={(event) => setSearch(event.target.value)}
+                            placeholder="Try “drill”, “bike” or “garden tools”"
+                            aria-label="Search resources"
                         />
                     </label>
-                )}
-                <div className="resource-manual-coordinates">
-                    <label>
-                        <span>Manual latitude</span>
-                        <input
-                            type="number"
-                            min="-90"
-                            max="90"
-                            step="0.000001"
-                            value={manualCoordinates.latitude}
-                            onChange={(event) => setManualCoordinates((current) => ({
-                                ...current,
-                                latitude: event.target.value,
-                            }))}
-                            placeholder="Latitude"
-                        />
-                    </label>
-                    <label>
-                        <span>Manual longitude</span>
-                        <input
-                            type="number"
-                            min="-180"
-                            max="180"
-                            step="0.000001"
-                            value={manualCoordinates.longitude}
-                            onChange={(event) => setManualCoordinates((current) => ({
-                                ...current,
-                                longitude: event.target.value,
-                            }))}
-                            placeholder="Longitude"
-                        />
+                    <label className="resource-ai-toggle">
+                        <input type="checkbox" checked={aiSearch} onChange={toggleAISearch} />
+                        <span>Understand what I mean <small>AI search</small></span>
                     </label>
                 </div>
-                <button className="resource-button secondary resource-location-button" type="button" onClick={useCurrentLocation} disabled={locating}>
-                    <LocateFixed size={17} aria-hidden="true" />
-                    {locating ? "Finding location..." : origin ? "Use current location" : "Use my location"}
-                </button>
-                <button
-                    className="resource-button secondary"
-                    type="button"
-                    onClick={() => {
-                        setSelectedLocation(origin);
-                        setShowLocationPicker((open) => !open);
-                    }}
+                <div className="discovery-basic-filters">
+                    <label>
+                        <span>Category</span>
+                        <select value={category} onChange={(event) => updateFilter("category", event.target.value)}>
+                            <option value="">All categories</option>
+                            {categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                        </select>
+                    </label>
+                    <label>
+                        <span>Condition</span>
+                        <select value={condition} onChange={(event) => updateFilter("condition", event.target.value)}>
+                            <option value="">Any condition</option>
+                            {Object.entries(CONDITION_LABELS).map(([value, label]) => (
+                                <option key={value} value={value}>{label}</option>
+                            ))}
+                        </select>
+                    </label>
+                    <label>
+                        <span>Availability</span>
+                        <select value={availability} onChange={(event) => updateFilter("availability", event.target.value, true)}>
+                            <option value="">Any availability</option>
+                            {Object.entries(AVAILABILITY_LABELS).map(([value, label]) => (
+                                <option key={value} value={value}>{label}</option>
+                            ))}
+                        </select>
+                    </label>
+                    <label>
+                        <span>Sort by</span>
+                        <select
+                            value={origin || sort !== "nearest" ? sort : "recent"}
+                            onChange={(event) => updateFilter("sort", event.target.value)}
+                        >
+                            <option value="recent">Recently added</option>
+                            <option value="oldest">Oldest first</option>
+                            <option value="alphabetical">Alphabetical</option>
+                            {origin && <option value="nearest">Nearest first</option>}
+                        </select>
+                    </label>
+                </div>
+                <details
+                    className="discovery-location-options"
+                    open={locationOptionsOpen}
+                    onToggle={(event) => setLocationOptionsOpen(event.currentTarget.open)}
                 >
-                    <MapPin size={17} aria-hidden="true" />
-                    {showLocationPicker ? "Close map picker" : "Choose location on map"}
-                </button>
-                <button
-                    className="resource-button secondary"
-                    type="button"
-                    onClick={applyManualCoordinates}
-                >
-                    Set coordinates
-                </button>
-                {localStorage.getItem("accessToken") && (
-                    <button
-                        className="resource-button secondary"
-                        type="button"
-                        onClick={savePreferredLocation}
-                        disabled={!origin || savingLocation}
-                    >
-                        <Save size={17} aria-hidden="true" />
-                        {savingLocation ? "Saving..." : "Save preferred location"}
+                    <summary>
+                        <MapPin size={17} aria-hidden="true" />
+                        <span>
+                            <strong>Search by location</strong>
+                            <small>Optional — results can be browsed without sharing your location</small>
+                        </span>
+                    </summary>
+                    <div className="discovery-location-fields">
+                        <label className="resource-location-filter">
+                            <span>Neighborhood or area</span>
+                            <input
+                                type="search"
+                                value={locationSearch}
+                                onChange={(event) => setLocationSearch(event.target.value)}
+                                placeholder="Neighborhood or town"
+                            />
+                        </label>
+                        <label>
+                            <span>City</span>
+                            <input
+                                type="search"
+                                value={city}
+                                onChange={(event) => setCity(event.target.value)}
+                                placeholder="Optional city"
+                            />
+                        </label>
+                        <label>
+                            <span>State / region</span>
+                            <input
+                                type="search"
+                                value={state}
+                                onChange={(event) => setState(event.target.value)}
+                                placeholder="Optional state or region"
+                            />
+                        </label>
+                        <label>
+                            <span>Within</span>
+                            <select
+                                value={distanceChoice}
+                                disabled={!origin}
+                                onChange={(event) => {
+                                    if (event.target.value === "custom") {
+                                        setCustomDistance(distanceChoice === "custom" ? distance : "");
+                                        return;
+                                    }
+                                    setCustomDistance("");
+                                    updateFilter("distance_km", event.target.value);
+                                }}
+                            >
+                                <option value="">Any distance</option>
+                                {radiusChoices.map((kilometers) => (
+                                    <option key={kilometers} value={kilometers}>{kilometers} km</option>
+                                ))}
+                                <option value="custom">Custom radius</option>
+                            </select>
+                        </label>
+                        {!origin && distance && (
+                            <p className="resource-filter-hint">
+                                Choose a search point to apply this distance filter.
+                            </p>
+                        )}
+                        {distanceChoice === "custom" && (
+                            <label>
+                                <span>Custom radius (km)</span>
+                                <input
+                                    type="number"
+                                    min="0.1"
+                                    max="500"
+                                    step="0.1"
+                                    disabled={!origin}
+                                    value={customDistance}
+                                    onChange={(event) => setCustomDistance(event.target.value)}
+                                    onBlur={() => {
+                                        const value = Number(customDistance);
+                                        if (customDistance && Number.isFinite(value) && value > 0 && value <= 500) {
+                                            updateFilter("distance_km", customDistance);
+                                        }
+                                    }}
+                                    aria-label="Custom radius in kilometers"
+                                />
+                            </label>
+                        )}
+                        <div className="discovery-location-actions">
+                            <button className="resource-button secondary" type="button" onClick={useCurrentLocation} disabled={locating}>
+                                <LocateFixed size={17} aria-hidden="true" />
+                                {locating ? "Finding location..." : origin ? "Use current location" : "Use my location"}
+                            </button>
+                            <button
+                                className="resource-button secondary"
+                                type="button"
+                                onClick={() => {
+                                    setSelectedLocation(origin);
+                                    setShowLocationPicker((open) => !open);
+                                }}
+                            >
+                                <MapPin size={17} aria-hidden="true" />
+                                {showLocationPicker ? "Close map picker" : "Choose on map"}
+                            </button>
+                            {localStorage.getItem("accessToken") && (
+                                <button
+                                    className="resource-button secondary"
+                                    type="button"
+                                    onClick={savePreferredLocation}
+                                    disabled={!origin || savingLocation}
+                                >
+                                    <Save size={17} aria-hidden="true" />
+                                    {savingLocation ? "Saving..." : "Save my preferred location"}
+                                </button>
+                            )}
+                            {origin && (
+                                <button className="resource-button secondary" type="button" onClick={clearLocation}>
+                                    Clear location
+                                </button>
+                            )}
+                        </div>
+                        <details className="discovery-manual-location">
+                            <summary>Enter coordinates manually</summary>
+                            <div className="resource-manual-coordinates">
+                                <label>
+                                    <span>Latitude</span>
+                                    <input
+                                        type="number"
+                                        min="-90"
+                                        max="90"
+                                        step="0.000001"
+                                        value={manualCoordinates.latitude}
+                                        onChange={(event) => setManualCoordinates((current) => ({
+                                            ...current,
+                                            latitude: event.target.value,
+                                        }))}
+                                        placeholder="e.g. 37.7749"
+                                    />
+                                </label>
+                                <label>
+                                    <span>Longitude</span>
+                                    <input
+                                        type="number"
+                                        min="-180"
+                                        max="180"
+                                        step="0.000001"
+                                        value={manualCoordinates.longitude}
+                                        onChange={(event) => setManualCoordinates((current) => ({
+                                            ...current,
+                                            longitude: event.target.value,
+                                        }))}
+                                        placeholder="e.g. -122.4194"
+                                    />
+                                </label>
+                                <button className="resource-button secondary" type="button" onClick={applyManualCoordinates}>
+                                    Set search point
+                                </button>
+                            </div>
+                        </details>
+                        <p className="discovery-location-privacy">
+                            Your device location is only used to find nearby listings. It is not shown to other users.
+                        </p>
+                    </div>
+                </details>
+                <div className="discovery-filter-footer">
+                    <span>Filters are optional. Start with a search, or browse everything available.</span>
+                    <button className="resource-button primary" type="submit">
+                        <Search size={16} aria-hidden="true" />
+                        Search resources
                     </button>
-                )}
-                {origin && (
-                    <button className="resource-button secondary" type="button" onClick={clearLocation}>
-                        Clear location
-                    </button>
-                )}
-                <button className="resource-button primary" type="submit">Apply filters</button>
+                </div>
             </form>
 
             {searchMessage && <p className="resource-notice success" role="status">{searchMessage}</p>}
@@ -750,7 +799,7 @@ export function ResourceBrowser() {
                             Use selected point
                         </button>
                     </div>
-                    <Suspense fallback={<p className="resource-loading" role="status">Loading map...</p>}>
+                    <Suspense fallback={<LoadingState label="Loading map…" />}>
                         <LocationPickerMap
                             origin={origin}
                             selected={selectedLocation}
@@ -781,7 +830,7 @@ export function ResourceBrowser() {
                 </button>
             </div>
             {loading ? (
-                <p className="resource-loading" role="status">Loading resources...</p>
+                <LoadingState label="Loading resources…" />
             ) : resources.results.length === 0 ? (
                 <div className="resource-empty">
                     <PackagePlus size={30} aria-hidden="true" />
@@ -802,7 +851,7 @@ export function ResourceBrowser() {
                             ))}
                         </div>
                     ) : (
-                        <Suspense fallback={<p className="resource-loading" role="status">Loading map...</p>}>
+                        <Suspense fallback={<LoadingState label="Loading map…" />}>
                             <ResourceMap resources={resources.results} origin={origin} />
                         </Suspense>
                     )}
@@ -837,6 +886,7 @@ export function ResourceFavorites() {
 function ResourceManager({ admin = false, favorites = false }) {
     const location = useLocation();
     const { categories, error: categoryError } = useCategories();
+    const { confirm, dialog } = useConfirmDialog();
     const [resources, setResources] = useState(EMPTY_PAGE);
     const [search, setSearch] = useState("");
     const [query, setQuery] = useState("");
@@ -888,7 +938,12 @@ function ResourceManager({ admin = false, favorites = false }) {
     }
 
     async function deleteResource(resource) {
-        if (!window.confirm(`Delete "${resource.title}"? This cannot be undone.`)) return;
+        if (!(await confirm({
+            title: "Delete this resource?",
+            message: `"${resource.title}" will be permanently removed. This cannot be undone.`,
+            confirmLabel: "Delete resource",
+            danger: true,
+        }))) return;
         try {
             await api.delete(`/api/resources/${resource.id}/`);
             setLoading(true);
@@ -977,7 +1032,10 @@ function ResourceManager({ admin = false, favorites = false }) {
                 <p className="resource-notice success" role="status">{location.state.notice}</p>
             )}
             {loading ? (
-                <p className="resource-loading" role="status">Loading resources...</p>
+                <div role="status" aria-label="Loading resources">
+                    <span className="ui-visually-hidden">Loading resources...</span>
+                    <SkeletonGrid className="resource-grid" count={6} />
+                </div>
             ) : resources.results.length === 0 ? (
                 <div className="resource-empty">
                     <PackagePlus size={30} aria-hidden="true" />
@@ -1009,6 +1067,7 @@ function ResourceManager({ admin = false, favorites = false }) {
                     <Pagination page={page} pages={pages} onChange={(nextPage) => { setLoading(true); setPage(nextPage); }} />
                 </>
             )}
+            {dialog}
         </ResourceShell>
     );
 }
@@ -1048,6 +1107,11 @@ export function ResourceEditor() {
         api.get(`/api/resources/${id}/`)
             .then(({ data }) => {
                 if (!active) return;
+                if (!data.is_owner && localStorage.getItem("userRole") !== "admin") {
+                    setError("You can only edit your own resources.");
+                    setResource(null);
+                    return;
+                }
                 setResource(data);
                 setForm({
                     title: data.title,
@@ -1147,7 +1211,9 @@ export function ResourceEditor() {
             description="Share a little detail so neighbors can find the right item for their needs."
         >
             {loading ? (
-                <p className="resource-loading" role="status">Loading resource details...</p>
+                <LoadingState label="Loading resource details…" />
+            ) : isEditing && !resource ? (
+                <p className="resource-notice error" role="alert">{error || "Unable to edit this resource."}</p>
             ) : (
                 <form className="resource-editor" onSubmit={submit}>
                     {(categoryError || error) && (
@@ -1216,9 +1282,21 @@ export function ResourceEditor() {
                         </label>
                         <label className="resource-field">
                             <span>Availability</span>
-                            <select name="availability_status" value={form.availability_status} onChange={updateField} required>
+                            <select
+                                name="availability_status"
+                                value={form.availability_status}
+                                disabled={isEditing && form.availability_status === "borrowed"}
+                                onChange={updateField}
+                                required
+                            >
                                 {Object.entries(AVAILABILITY_LABELS).map(([value, label]) => (
-                                    <option key={value} value={value}>{label}</option>
+                                    <option
+                                        key={value}
+                                        value={value}
+                                        disabled={["borrowed", "pending"].includes(value) && form.availability_status !== value}
+                                    >
+                                        {label}
+                                    </option>
                                 ))}
                             </select>
                         </label>
@@ -1378,14 +1456,14 @@ export function ResourceDetails() {
                             {favoritePending ? "Saving…" : resource.is_favorite ? "Saved" : "Save"}
                         </button>
                     )}
-                    {localStorage.getItem("accessToken") && (
+                    {(resource.is_owner || localStorage.getItem("userRole") === "admin") && (
                         <Link className="resource-button secondary" to={`/resources/${resource.id}/edit`}>Edit resource</Link>
                     )}
                 </div>
             )}
         >
             {loading ? (
-                <p className="resource-loading" role="status">Loading resource...</p>
+                <LoadingState label="Loading resource…" />
             ) : error ? (
                 <p className="resource-notice error" role="alert">{error}</p>
             ) : resource && (
@@ -1487,6 +1565,7 @@ export function ResourceDetails() {
                                 }}
                             />
                         )}
+                        <ResourceReviewsSection resourceId={resource.id} isOwner={resource.is_owner} />
                         {resource.owner_profile_id && (
                             <ProfileReviewsSection userId={resource.owner_profile_id} compact />
                         )}
@@ -1498,6 +1577,7 @@ export function ResourceDetails() {
 }
 
 export function CategoryManager() {
+    const { confirm, dialog } = useConfirmDialog();
     const [refresh, setRefresh] = useState(0);
     const { categories, error: categoryError } = useCategories(refresh);
     const [draft, setDraft] = useState({ name: "", description: "", image: null });
@@ -1546,7 +1626,12 @@ export function CategoryManager() {
     }
 
     async function deleteCategory(category) {
-        if (!window.confirm(`Delete the "${category.name}" category?`)) return;
+        if (!(await confirm({
+            title: "Delete this category?",
+            message: `Delete "${category.name}"? Resources associated with it may prevent deletion.`,
+            confirmLabel: "Delete category",
+            danger: true,
+        }))) return;
         setError("");
         try {
             await api.delete(`/api/categories/${category.id}/`);
@@ -1633,13 +1718,34 @@ export function CategoryManager() {
                     ))}
                 </section>
             </div>
+            {dialog}
         </ResourceShell>
     );
 }
 
 export function RequireResourceAuth({ children, admin = false }) {
     const authenticated = Boolean(localStorage.getItem("accessToken"));
+    const [verifiedRole, setVerifiedRole] = useState(null);
+
+    useEffect(() => {
+        if (!admin || !authenticated) return;
+        let active = true;
+        api.get("/api/auth/me/")
+            .then(({ data }) => {
+                if (active) setVerifiedRole(data.role);
+            })
+            .catch(() => {
+                if (active) setVerifiedRole("");
+            });
+        return () => {
+            active = false;
+        };
+    }, [admin, authenticated]);
+
     if (!authenticated) return <Navigate to="/login" replace />;
-    if (admin && localStorage.getItem("userRole") !== "admin") return <Navigate to="/resources" replace />;
+    if (admin && verifiedRole === null) {
+        return <main className="resource-page"><LoadingState label="Checking administrator access…" /></main>;
+    }
+    if (admin && verifiedRole !== "admin") return <Navigate to="/resources" replace />;
     return children;
 }

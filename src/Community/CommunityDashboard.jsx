@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Activity, ArrowRight, CalendarDays, CircleCheck, Package, Users } from "lucide-react";
 import { Link } from "react-router-dom";
 import api, { API_URL } from "../auth/api.js";
+import { LoadingState } from "../UI/Feedback.jsx";
 import "./CommunityDashboard.css";
 
 function formatDate(value) {
@@ -122,7 +123,7 @@ function CommunityDashboard() {
 
                 {error && <p className="community-state community-error" role="alert">{error}</p>}
                 {!data && !error && (
-                    <p className="community-state" role="status">Loading community activity…</p>
+                    <LoadingState label="Loading community activity…" />
                 )}
                 {data && (
                     <>
