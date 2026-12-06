@@ -1,7 +1,8 @@
 import axios from "axios";
 import { clearAuthTokens, getAccessToken, getRefreshToken, refreshAccessToken } from "./auth.js";
+import { API_URL } from "./apiConfig.js";
 
-export const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
+export { API_URL };
 
 const api = axios.create({
     baseURL: API_URL,

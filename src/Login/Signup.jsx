@@ -1,9 +1,8 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { PasswordField } from "./AuthFlows.jsx";
+import { API_URL } from "../auth/apiConfig.js";
 import "./Login.css";
-
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
 function Signup() {
     const [name, setName] = useState("");
