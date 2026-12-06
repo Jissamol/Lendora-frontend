@@ -222,6 +222,7 @@ function CommunityDashboard() {
                                                             : `${API_URL}${resource.image_url}`}
                                                         alt=""
                                                         loading="lazy"
+                                                        decoding="async"
                                                     />
                                                 ) : (
                                                     <span className="community-resource-placeholder">
