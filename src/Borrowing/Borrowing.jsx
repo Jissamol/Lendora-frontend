@@ -454,7 +454,7 @@ export function BorrowRequestDetails() {
                     <>
                         <div className="borrow-detail-heading">
                             <div>
-                                <p className="resource-kicker">Borrow request #{request.id}</p>
+                                <p className="resource-kicker">Borrowing request</p>
                                 <h1>{request.resource.title}</h1>
                             </div>
                             <StatusPill status={request.status} />

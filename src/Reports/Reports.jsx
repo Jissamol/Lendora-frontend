@@ -331,7 +331,7 @@ export function MyReportsPage() {
                                 <div className="report-card-heading">
                                     <div>
                                         <p className="report-eyebrow">{report.category.replaceAll("_", " ")}</p>
-                                        <h2>Report #{report.id}</h2>
+                                        <h2>Report details</h2>
                                     </div>
                                     <span className={`report-status status-${report.status}`}>
                                         {STATUS_LABELS[report.status] || report.status}
@@ -340,7 +340,7 @@ export function MyReportsPage() {
                                 <time>{new Date(report.created_at).toLocaleString()}</time>
                                 {report.resource && <p>Resource: <Link to={`/resources/${report.resource.id}`}>{report.resource.title}</Link></p>}
                                 {report.reported_user && <p>Reported account: {report.reported_user.name}</p>}
-                                {report.borrow_request && <p>Borrow request #{report.borrow_request.id} · {report.borrow_request.resource_title}</p>}
+                                {report.borrow_request && <p>Borrowing: {report.borrow_request.resource_title}</p>}
                                 <p className="report-description">{report.description}</p>
                                 {report.admin_response && <p className="report-response"><strong>Admin response:</strong> {report.admin_response}</p>}
                                 <EvidenceGallery evidence={report.evidence} />

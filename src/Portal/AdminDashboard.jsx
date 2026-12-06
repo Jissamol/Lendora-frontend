@@ -93,6 +93,10 @@ function formatDate(value) {
     return value ? new Date(value).toLocaleDateString() : "—";
 }
 
+function hideRecordIds(summary) {
+    return (summary || "").replace(/\s+#\d+\b/g, "").trim();
+}
+
 function Pagination({ page, pageCount, onChange, label }) {
     if (pageCount <= 1) return null;
     return (
@@ -312,7 +316,7 @@ function AdminDashboard({ user, onLogout }) {
         setError("");
         try {
             await api.patch(`/api/admin/resource-reports/${report.id}/`, { status: nextStatus });
-            setNotice(`Listing report #${report.id} marked ${nextStatus}.`);
+            setNotice(`Listing report marked ${nextStatus}.`);
             setRefresh((current) => current + 1);
         } catch (requestError) {
             setError(getErrorMessage(requestError));
@@ -330,7 +334,7 @@ function AdminDashboard({ user, onLogout }) {
                 status: nextStatus,
                 admin_response: communityResponses[report.id] ?? report.admin_response ?? "",
             });
-            setNotice(`Report #${report.id} marked ${nextStatus.replaceAll("_", " ")}.`);
+            setNotice(`Report marked ${nextStatus.replaceAll("_", " ")}.`);
             setRefresh((current) => current + 1);
         } catch (requestError) {
             setError(getErrorMessage(requestError));
@@ -352,7 +356,7 @@ function AdminDashboard({ user, onLogout }) {
                 status: nextStatus,
                 resolution,
             });
-            setNotice(`Dispute #${dispute.id} marked ${nextStatus}.`);
+            setNotice(`Dispute marked ${nextStatus}.`);
             setRefresh((current) => current + 1);
         } catch (requestError) {
             setError(getErrorMessage(requestError));
@@ -704,7 +708,7 @@ function AdminDashboard({ user, onLogout }) {
                                                     {report.borrow_request && (
                                                         <p>
                                                             <Link to={`/borrow-requests/${report.borrow_request.id}`}>
-                                                                Request #{report.borrow_request.id} · {report.borrow_request.resource_title}
+                                                                Borrowing: {report.borrow_request.resource_title}
                                                             </Link>
                                                         </p>
                                                     )}
@@ -811,7 +815,7 @@ function AdminDashboard({ user, onLogout }) {
                                                         <StatusPill status={dispute.status} />
                                                     </div>
                                                     <p>
-                                                        <Link to={`/borrow-requests/${dispute.borrow_request_id}`}>Request #{dispute.borrow_request_id} · {dispute.resource_title}</Link>
+                                                        <Link to={`/borrow-requests/${dispute.borrow_request_id}`}>Borrowing: {dispute.resource_title}</Link>
                                                         {" · "}{formatWhen(dispute.created_at)}
                                                     </p>
                                                     <p>{dispute.borrower_name} (borrower) · {dispute.lender_name} (lender)</p>
@@ -947,7 +951,7 @@ function ActivityList({ items, title }) {
                 <ul className="activity-list">
                     {items.map((item) => (
                         <li key={item.id}>
-                            <span><strong>{item.actor_name || "Community admin"}</strong> · {item.summary}</span>
+                            <span><strong>{item.actor_name || "Community admin"}</strong> · {hideRecordIds(item.summary)}</span>
                             <time dateTime={item.created_at}>{formatWhen(item.created_at)}</time>
                         </li>
                     ))}
