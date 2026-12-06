@@ -1,13 +1,14 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import api from "../auth/api.js";
 import { logout } from "../auth/auth.js";
 import { LoadingState } from "../UI/Feedback.jsx";
-import AdminDashboard from "./AdminDashboard.jsx";
-import BorrowerDashboard from "./BorrowerDashboard.jsx";
-import LenderDashboard from "./LenderDashboard.jsx";
 import "./Portal.css";
 import "./Dashboard.css";
+
+const AdminDashboard = lazy(() => import("./AdminDashboard.jsx"));
+const BorrowerDashboard = lazy(() => import("./BorrowerDashboard.jsx"));
+const LenderDashboard = lazy(() => import("./LenderDashboard.jsx"));
 
 const DESTINATIONS = {
     lender: "/lender-portal",
@@ -61,7 +62,11 @@ function Portal({ role }) {
         admin: AdminDashboard,
     }[role];
 
-    return <Dashboard user={user} onLogout={handleLogout} />;
+    return (
+        <Suspense fallback={<main className="portal-page"><LoadingState label="Loading your dashboard…" /></main>}>
+            <Dashboard user={user} onLogout={handleLogout} />
+        </Suspense>
+    );
 }
 
 export default Portal;

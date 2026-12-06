@@ -31,44 +31,72 @@ function getErrorMessage(error) {
     return error.message || "Something went wrong. Please try again.";
 }
 
-function EvidenceGallery({ evidence }) {
-    const [images, setImages] = useState([]);
-    const [error, setError] = useState("");
-    useEffect(() => {
-        let current = true;
-        const objectUrls = [];
-        Promise.all((evidence || []).map(async (item) => {
-            try {
-                const { data } = await api.get(item.image_url, { responseType: "blob" });
-                const url = URL.createObjectURL(data);
-                objectUrls.push(url);
-                return { id: item.id, url };
-            } catch (requestError) {
-                return { id: item.id, error: getErrorMessage(requestError) };
-            }
-        })).then((results) => {
-            if (current) {
-                setImages(results.filter((item) => item.url));
-                const failed = results.find((item) => item.error);
-                if (failed) setError(`Evidence could not be loaded: ${failed.error}`);
-            }
-        });
-        return () => {
-            current = false;
-            objectUrls.forEach((url) => URL.revokeObjectURL(url));
-        };
-    }, [evidence]);
+function ReportEvidenceImage({ evidence }) {
+    const imageRef = useRef(null);
+    const [shouldLoad, setShouldLoad] = useState(() => typeof IntersectionObserver === "undefined");
+    const [imageUrl, setImageUrl] = useState("");
+    const [failed, setFailed] = useState(false);
 
-    if (!images.length && !error) return null;
+    useEffect(() => {
+        const image = imageRef.current;
+        if (!image) return undefined;
+        if (typeof IntersectionObserver === "undefined") return undefined;
+
+        const observer = new IntersectionObserver(([entry]) => {
+            if (entry.isIntersecting) {
+                setShouldLoad(true);
+                observer.disconnect();
+            }
+        }, { rootMargin: "200px" });
+        observer.observe(image);
+        return () => {
+            observer.disconnect();
+        };
+    }, []);
+
+    useEffect(() => {
+        if (!shouldLoad) return undefined;
+        let active = true;
+        let objectUrl = "";
+        api.get(evidence.image_url, { responseType: "blob" })
+            .then(({ data }) => {
+                objectUrl = URL.createObjectURL(data);
+                if (active) setImageUrl(objectUrl);
+                else URL.revokeObjectURL(objectUrl);
+            })
+            .catch(() => {
+                if (active) setFailed(true);
+            });
+        return () => {
+            active = false;
+            if (objectUrl) URL.revokeObjectURL(objectUrl);
+        };
+    }, [evidence.image_url, shouldLoad]);
+
     return (
-        <>
-            {error && <p className="report-message error" role="alert">{error}</p>}
-            {images.length > 0 && (
-                <div className="report-evidence-gallery">
-                    {images.map((image) => <img key={image.id} src={image.url} alt="Report evidence" />)}
-                </div>
+        <div
+            className="report-evidence-frame"
+            ref={imageRef}
+            role={failed ? "img" : undefined}
+            aria-label={failed ? "Evidence could not be loaded" : undefined}
+        >
+            {imageUrl ? (
+                <img src={imageUrl} alt="Report evidence" loading="lazy" decoding="async" />
+            ) : failed ? (
+                <span>Evidence unavailable</span>
+            ) : (
+                <span className="report-evidence-placeholder" aria-hidden="true" />
             )}
-        </>
+        </div>
+    );
+}
+
+function EvidenceGallery({ evidence }) {
+    if (!evidence?.length) return null;
+    return (
+        <div className="report-evidence-gallery">
+            {evidence.map((item) => <ReportEvidenceImage key={item.id} evidence={item} />)}
+        </div>
     );
 }
 

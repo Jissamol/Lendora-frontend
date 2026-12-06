@@ -194,6 +194,8 @@ export function AIBorrowingAssistant() {
                                         ? resource.images[0].image
                                         : `${API_URL}${resource.images[0].image}`}
                                     alt=""
+                                    loading="lazy"
+                                    decoding="async"
                                 />
                             )}
                             <span>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
     Activity,
     ArrowRight,
@@ -13,11 +13,12 @@ import {
 import { Link } from "react-router-dom";
 import api from "../auth/api.js";
 import { getErrorMessage } from "../auth/errors.js";
-import AdminReviewReports from "../Reviews/AdminReviewReports.jsx";
-import { EvidenceGallery } from "../Reports/Reports.jsx";
 import { LoadingState } from "../UI/Feedback.jsx";
 import { useConfirmDialog } from "../UI/useConfirmDialog.jsx";
 import DashboardLayout, { EmptyState, StatusPill } from "./DashboardLayout.jsx";
+
+const AdminReviewReports = lazy(() => import("../Reviews/AdminReviewReports.jsx"));
+const EvidenceGallery = lazy(() => import("../Reports/Reports.jsx").then((module) => ({ default: module.EvidenceGallery })));
 
 const NAV = [
     { id: "overview", label: "Overview", title: "Platform overview", detail: "Live community statistics, platform trends, and recent admin actions.", icon: LayoutDashboard },
@@ -713,7 +714,9 @@ function AdminDashboard({ user, onLogout }) {
                                                         </p>
                                                     )}
                                                     <p className="record-note">{report.description}</p>
-                                                    <EvidenceGallery evidence={report.evidence} />
+                                                    <Suspense fallback={<LoadingState label="Loading report evidence…" />}>
+                                                        <EvidenceGallery evidence={report.evidence} />
+                                                    </Suspense>
                                                     <label className="admin-resolution-field">
                                                         <span>Response to the submitter</span>
                                                         <textarea
@@ -786,7 +789,11 @@ function AdminDashboard({ user, onLogout }) {
                         </>
                     )}
 
-                    {section === "reviews" && <AdminReviewReports />}
+                    {section === "reviews" && (
+                        <Suspense fallback={<LoadingState label="Loading review reports…" />}>
+                            <AdminReviewReports />
+                        </Suspense>
+                    )}
 
                     {section === "disputes" && (
                         <>

@@ -1,35 +1,38 @@
+import { lazy, Suspense } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import ErrorBoundary from './UI/ErrorBoundary.jsx'
-import Home from './Home/Home.jsx'
-import Login from './Login/Login.jsx'
-import Portal from './Portal/Portal.jsx'
-import Signup from './Login/Signup.jsx'
-import {
-  AdminResources,
-  CategoryManager,
-  MyResources,
-  ResourceFavorites,
-  RequireResourceAuth,
-  ResourceBrowser,
-  ResourceDetails,
-  ResourceEditor,
-} from './Resources/Resources.jsx'
-import { BorrowRequestDetails } from './Borrowing/Borrowing.jsx'
-import { NotificationsPage } from './Notifications/Notifications.jsx'
-import { EditProfilePage, MyProfilePage, PublicUserProfilePage } from './Profile/Profile.jsx'
-import { MyReportsPage, SubmitReportPage } from './Reports/Reports.jsx'
-import CommunityDashboard from './Community/CommunityDashboard.jsx'
-import {
-  ForgotPasswordPage,
-  ResendVerificationEmailPage,
-  ResetPasswordPage,
-  VerifyEmailPage,
-} from './Login/AuthFlows.jsx'
+import { RequireResourceAuth } from './auth/RequireResourceAuth.jsx'
+import { LoadingState } from './UI/Feedback.jsx'
+
+const Home = lazy(() => import('./Home/Home.jsx'))
+const Login = lazy(() => import('./Login/Login.jsx'))
+const Portal = lazy(() => import('./Portal/Portal.jsx'))
+const Signup = lazy(() => import('./Login/Signup.jsx'))
+const ResourceBrowser = lazy(() => import('./Resources/Resources.jsx').then((module) => ({ default: module.ResourceBrowser })))
+const ResourceDetails = lazy(() => import('./Resources/Resources.jsx').then((module) => ({ default: module.ResourceDetails })))
+const ResourceEditor = lazy(() => import('./Resources/Resources.jsx').then((module) => ({ default: module.ResourceEditor })))
+const MyResources = lazy(() => import('./Resources/Resources.jsx').then((module) => ({ default: module.MyResources })))
+const AdminResources = lazy(() => import('./Resources/Resources.jsx').then((module) => ({ default: module.AdminResources })))
+const CategoryManager = lazy(() => import('./Resources/Resources.jsx').then((module) => ({ default: module.CategoryManager })))
+const ResourceFavorites = lazy(() => import('./Resources/Resources.jsx').then((module) => ({ default: module.ResourceFavorites })))
+const BorrowRequestDetails = lazy(() => import('./Borrowing/Borrowing.jsx').then((module) => ({ default: module.BorrowRequestDetails })))
+const NotificationsPage = lazy(() => import('./Notifications/Notifications.jsx').then((module) => ({ default: module.NotificationsPage })))
+const EditProfilePage = lazy(() => import('./Profile/Profile.jsx').then((module) => ({ default: module.EditProfilePage })))
+const MyProfilePage = lazy(() => import('./Profile/Profile.jsx').then((module) => ({ default: module.MyProfilePage })))
+const PublicUserProfilePage = lazy(() => import('./Profile/Profile.jsx').then((module) => ({ default: module.PublicUserProfilePage })))
+const MyReportsPage = lazy(() => import('./Reports/Reports.jsx').then((module) => ({ default: module.MyReportsPage })))
+const SubmitReportPage = lazy(() => import('./Reports/Reports.jsx').then((module) => ({ default: module.SubmitReportPage })))
+const CommunityDashboard = lazy(() => import('./Community/CommunityDashboard.jsx'))
+const ForgotPasswordPage = lazy(() => import('./Login/AuthFlows.jsx').then((module) => ({ default: module.ForgotPasswordPage })))
+const ResendVerificationEmailPage = lazy(() => import('./Login/AuthFlows.jsx').then((module) => ({ default: module.ResendVerificationEmailPage })))
+const ResetPasswordPage = lazy(() => import('./Login/AuthFlows.jsx').then((module) => ({ default: module.ResetPasswordPage })))
+const VerifyEmailPage = lazy(() => import('./Login/AuthFlows.jsx').then((module) => ({ default: module.VerifyEmailPage })))
 
 function App() {
   return (
     <BrowserRouter>
       <ErrorBoundary>
+      <Suspense fallback={<LoadingState label="Loading Lendora…" />}>
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/login" element={<Login />} />
@@ -60,6 +63,7 @@ function App() {
         <Route path="/admin-portal" element={<Portal role="admin" />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </Suspense>
       </ErrorBoundary>
     </BrowserRouter>
   )
