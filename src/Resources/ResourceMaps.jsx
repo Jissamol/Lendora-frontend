@@ -13,7 +13,7 @@ const AVAILABILITY_LABELS = {
 
 function ResourceMapImage({ image, title }) {
     if (!image) {
-        return <div className="resource-image-placeholder">Community share</div>;
+        return <div className="resource-image-placeholder" aria-hidden="true">Community share</div>;
     }
     const src = image.startsWith("http") ? image : `${API_URL}${image}`;
     return <img className="resource-image" src={src} alt={title} loading="lazy" decoding="async" />;
@@ -77,7 +77,7 @@ export function ResourceMap({ resources, origin }) {
     }
 
     return (
-        <div className="resource-map">
+        <section className="resource-map" aria-label="Map of shared resources">
             <MapContainer key={center.join(",")} center={center} zoom={origin || centerResource ? 11 : 2} scrollWheelZoom>
                 <TileLayer
                     attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
@@ -121,6 +121,6 @@ export function ResourceMap({ resources, origin }) {
             <p className="resource-map-privacy">
                 Pins show an approximate area, not an exact pickup address. OpenStreetMap contributors provide map tiles.
             </p>
-        </div>
+        </section>
     );
 }

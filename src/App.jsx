@@ -1,5 +1,5 @@
-import { lazy, Suspense } from 'react'
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { lazy, Suspense, useEffect } from 'react'
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import ErrorBoundary from './UI/ErrorBoundary.jsx'
 import { RequireResourceAuth } from './auth/RequireResourceAuth.jsx'
 import { LoadingState } from './UI/Feedback.jsx'
@@ -28,9 +28,48 @@ const ResendVerificationEmailPage = lazy(() => import('./Login/AuthFlows.jsx').t
 const ResetPasswordPage = lazy(() => import('./Login/AuthFlows.jsx').then((module) => ({ default: module.ResetPasswordPage })))
 const VerifyEmailPage = lazy(() => import('./Login/AuthFlows.jsx').then((module) => ({ default: module.VerifyEmailPage })))
 
+const ROUTE_TITLES = [
+  [/^\/$/, 'Lendora — Share more, waste less'],
+  [/^\/login$/, 'Log in — Lendora'],
+  [/^\/(signup|register)$/, 'Create account — Lendora'],
+  [/^\/verify-email$/, 'Verify email — Lendora'],
+  [/^\/resend-verification$/, 'Resend verification — Lendora'],
+  [/^\/forgot-password$/, 'Forgot password — Lendora'],
+  [/^\/reset-password$/, 'Reset password — Lendora'],
+  [/^\/resources$/, 'Browse resources — Lendora'],
+  [/^\/resources\/new$/, 'Add a resource — Lendora'],
+  [/^\/resources\/\d+\/edit$/, 'Edit resource — Lendora'],
+  [/^\/resources\/\d+$/, 'Resource details — Lendora'],
+  [/^\/community$/, 'Community activity — Lendora'],
+  [/^\/favorites$/, 'Favorites — Lendora'],
+  [/^\/my-resources$/, 'My resources — Lendora'],
+  [/^\/admin\/resources$/, 'Manage resources — Lendora'],
+  [/^\/manage-categories$/, 'Manage categories — Lendora'],
+  [/^\/borrow-requests\/\d+$/, 'Borrow request details — Lendora'],
+  [/^\/notifications$/, 'Notifications — Lendora'],
+  [/^\/submit-report$/, 'Submit a report — Lendora'],
+  [/^\/my-reports$/, 'My reports — Lendora'],
+  [/^\/my-profile$/, 'My profile — Lendora'],
+  [/^\/my-profile\/edit$/, 'Edit profile — Lendora'],
+  [/^\/profiles\/\d+$/, 'Member profile — Lendora'],
+  [/^\/lender-portal$/, 'Lender dashboard — Lendora'],
+  [/^\/borrower-portal$/, 'Borrower dashboard — Lendora'],
+  [/^\/admin-portal$/, 'Admin dashboard — Lendora'],
+]
+
+function RouteTitle() {
+  const { pathname } = useLocation()
+  useEffect(() => {
+    const match = ROUTE_TITLES.find(([pattern]) => pattern.test(pathname))
+    document.title = match ? match[1] : 'Lendora'
+  }, [pathname])
+  return null
+}
+
 function App() {
   return (
     <BrowserRouter>
+      <RouteTitle />
       <ErrorBoundary>
       <Suspense fallback={<LoadingState label="Loading Lendora…" />}>
       <Routes>

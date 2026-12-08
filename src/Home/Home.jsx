@@ -1,5 +1,6 @@
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Pause, Play } from "lucide-react";
 import Navbar from "./Navbar.jsx";
 import "./Home.css";
 import { Link } from "react-router-dom";
@@ -8,6 +9,25 @@ import api from "../auth/api.js";
 function Home() {
     const [communityStats, setCommunityStats] = useState(null);
     const [statsError, setStatsError] = useState(false);
+    const [videoPaused, setVideoPaused] = useState(() => (
+        typeof window !== "undefined"
+        && typeof window.matchMedia === "function"
+        && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ));
+    const videoRef = useRef(null);
+
+    useEffect(() => {
+        const video = videoRef.current;
+        if (!video) return;
+        if (videoPaused) {
+            video.pause();
+        } else {
+            const playPromise = video.play();
+            if (playPromise && typeof playPromise.catch === "function") {
+                playPromise.catch(() => {});
+            }
+        }
+    }, [videoPaused]);
 
     useEffect(() => {
         let current = true;
@@ -47,7 +67,7 @@ function Home() {
         <div className="home-page">
             <Navbar />
 
-            <main>
+            <main id="main-content" tabIndex={-1}>
                 <section className="hero">
                     <div className="hero-content">
                         <span className="hero-badge">
@@ -97,8 +117,9 @@ function Home() {
 
                     <div className="hero-media">
                         <video
+                            ref={videoRef}
                             className="hero-video"
-                            autoPlay
+                            autoPlay={!videoPaused}
                             muted
                             loop
                             playsInline
@@ -106,6 +127,16 @@ function Home() {
                         >
                             <source src="/videos/homepage.mp4" type="video/mp4" />
                         </video>
+                        <button
+                            type="button"
+                            className="hero-video-toggle"
+                            onClick={() => setVideoPaused((paused) => !paused)}
+                            aria-pressed={videoPaused}
+                            aria-label={videoPaused ? "Play background video" : "Pause background video"}
+                        >
+                            {videoPaused ? <Play size={14} aria-hidden="true" /> : <Pause size={14} aria-hidden="true" />}
+                            <span>{videoPaused ? "Play" : "Pause"}</span>
+                        </button>
                         <div className="media-label">
                             <span className="media-label-icon" aria-hidden="true">↗</span>
                             <span>

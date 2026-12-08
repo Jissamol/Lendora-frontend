@@ -31,6 +31,8 @@ export function PasswordField({
     autoComplete,
     minLength,
     required = true,
+    ariaInvalid,
+    ariaDescribedBy,
 }) {
     const [visible, setVisible] = useState(false);
     const Icon = visible ? EyeOff : Eye;
@@ -45,6 +47,8 @@ export function PasswordField({
                 autoComplete={autoComplete}
                 minLength={minLength}
                 required={required}
+                aria-invalid={ariaInvalid || undefined}
+                aria-describedby={ariaDescribedBy || undefined}
             />
             <button
                 type="button"
@@ -61,9 +65,9 @@ export function PasswordField({
 
 function AuthFlowPage({ eyebrow, title, description, children }) {
     return (
-        <main className="auth-page">
+        <main className="auth-page" id="main-content" tabIndex={-1}>
             <section className="auth-card" aria-labelledby="auth-flow-title">
-                <Link to="/" className="auth-logo">
+                <Link to="/" className="auth-logo" aria-label="Lendora home">
                     <span className="logo-mark" aria-hidden="true">L</span>
                     Lendora
                 </Link>
@@ -128,17 +132,25 @@ export function VerifyEmailPage() {
 
 export function ResendVerificationEmailPage() {
     const [email, setEmail] = useState("");
+    const [fieldError, setFieldError] = useState("");
     const [error, setError] = useState("");
     const [notice, setNotice] = useState("");
     const [busy, setBusy] = useState(false);
 
     async function submit(event) {
         event.preventDefault();
-        setBusy(true);
         setError("");
         setNotice("");
+        const trimmed = email.trim();
+        if (!trimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+            setFieldError("Enter a valid email address.");
+            document.getElementById("resend-email")?.focus();
+            return;
+        }
+        setFieldError("");
+        setBusy(true);
         try {
-            const data = await postAuth("/api/auth/resend-verification/", { email });
+            const data = await postAuth("/api/auth/resend-verification/", { email: trimmed });
             setNotice(data.detail);
         } catch (requestError) {
             setError(requestError instanceof Error ? requestError.message : "Unable to request a verification email.");
@@ -155,7 +167,7 @@ export function ResendVerificationEmailPage() {
         >
             {error && <p className="auth-error" role="alert">{error}</p>}
             {notice && <p className="auth-success" role="status">{notice}</p>}
-            <form className="auth-form" onSubmit={submit}>
+            <form className="auth-form" onSubmit={submit} noValidate>
                 <label htmlFor="resend-email">Email address</label>
                 <input
                     id="resend-email"
@@ -164,8 +176,14 @@ export function ResendVerificationEmailPage() {
                     maxLength={150}
                     required
                     value={email}
-                    onChange={(event) => setEmail(event.target.value)}
+                    aria-invalid={Boolean(fieldError) || undefined}
+                    aria-describedby={fieldError ? "resend-email-error" : undefined}
+                    onChange={(event) => {
+                        setEmail(event.target.value);
+                        if (fieldError) setFieldError("");
+                    }}
                 />
+                {fieldError && <p id="resend-email-error" className="field-error" role="alert">{fieldError}</p>}
                 <button className="auth-submit" type="submit" disabled={busy}>
                     {busy ? "Sending..." : "Send verification email"}
                 </button>
@@ -177,17 +195,25 @@ export function ResendVerificationEmailPage() {
 
 export function ForgotPasswordPage() {
     const [email, setEmail] = useState("");
+    const [fieldError, setFieldError] = useState("");
     const [error, setError] = useState("");
     const [notice, setNotice] = useState("");
     const [busy, setBusy] = useState(false);
 
     async function submit(event) {
         event.preventDefault();
-        setBusy(true);
         setError("");
         setNotice("");
+        const trimmed = email.trim();
+        if (!trimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+            setFieldError("Enter a valid email address.");
+            document.getElementById("reset-request-email")?.focus();
+            return;
+        }
+        setFieldError("");
+        setBusy(true);
         try {
-            const data = await postAuth("/api/auth/password-reset/request/", { email });
+            const data = await postAuth("/api/auth/password-reset/request/", { email: trimmed });
             setNotice(data.detail);
         } catch (requestError) {
             setError(requestError instanceof Error ? requestError.message : "Unable to request a password reset.");
@@ -204,7 +230,7 @@ export function ForgotPasswordPage() {
         >
             {error && <p className="auth-error" role="alert">{error}</p>}
             {notice && <p className="auth-success" role="status">{notice}</p>}
-            <form className="auth-form" onSubmit={submit}>
+            <form className="auth-form" onSubmit={submit} noValidate>
                 <label htmlFor="reset-request-email">Email address</label>
                 <input
                     id="reset-request-email"
@@ -213,8 +239,14 @@ export function ForgotPasswordPage() {
                     maxLength={150}
                     required
                     value={email}
-                    onChange={(event) => setEmail(event.target.value)}
+                    aria-invalid={Boolean(fieldError) || undefined}
+                    aria-describedby={fieldError ? "reset-request-email-error" : undefined}
+                    onChange={(event) => {
+                        setEmail(event.target.value);
+                        if (fieldError) setFieldError("");
+                    }}
                 />
+                {fieldError && <p id="reset-request-email-error" className="field-error" role="alert">{fieldError}</p>}
                 <button className="auth-submit" type="submit" disabled={busy}>
                     {busy ? "Sending..." : "Send reset link"}
                 </button>
@@ -231,6 +263,7 @@ export function ResetPasswordPage() {
     const token = searchParams.get("token") || "";
     const [password, setPassword] = useState("");
     const [confirmPassword, setConfirmPassword] = useState("");
+    const [fieldErrors, setFieldErrors] = useState({});
     const [error, setError] = useState("");
     const [notice, setNotice] = useState("");
     const [busy, setBusy] = useState(false);
@@ -239,10 +272,19 @@ export function ResetPasswordPage() {
         event.preventDefault();
         setError("");
         setNotice("");
+        const nextErrors = {};
+        if (password.length < 8) {
+            nextErrors.password = "Password must be at least 8 characters.";
+        }
         if (password !== confirmPassword) {
-            setError("Passwords do not match.");
+            nextErrors.confirmPassword = "Passwords do not match.";
+        }
+        if (Object.keys(nextErrors).length > 0) {
+            setFieldErrors(nextErrors);
+            document.getElementById(nextErrors.password ? "new-password" : "confirm-new-password")?.focus();
             return;
         }
+        setFieldErrors({});
         setBusy(true);
         try {
             const data = await postAuth("/api/auth/password-reset/confirm/", {
@@ -271,23 +313,36 @@ export function ResetPasswordPage() {
             {error && <p className="auth-error" role="alert">{error}</p>}
             {notice && <p className="auth-success" role="status">{notice}</p>}
             {!notice && (
-                <form className="auth-form" onSubmit={submit}>
+                <form className="auth-form" onSubmit={submit} noValidate>
                     <label htmlFor="new-password">New password</label>
                     <PasswordField
                         id="new-password"
                         value={password}
-                        onChange={(event) => setPassword(event.target.value)}
+                        onChange={(event) => {
+                            setPassword(event.target.value);
+                            if (fieldErrors.password) setFieldErrors((prev) => ({ ...prev, password: "" }));
+                        }}
                         autoComplete="new-password"
                         minLength={8}
+                        ariaInvalid={Boolean(fieldErrors.password)}
+                        ariaDescribedBy={fieldErrors.password ? "new-password-error new-password-hint" : "new-password-hint"}
                     />
+                    <p id="new-password-hint" className="field-hint">Use at least 8 characters.</p>
+                    {fieldErrors.password && <p id="new-password-error" className="field-error" role="alert">{fieldErrors.password}</p>}
                     <label htmlFor="confirm-new-password">Confirm new password</label>
                     <PasswordField
                         id="confirm-new-password"
                         value={confirmPassword}
-                        onChange={(event) => setConfirmPassword(event.target.value)}
+                        onChange={(event) => {
+                            setConfirmPassword(event.target.value);
+                            if (fieldErrors.confirmPassword) setFieldErrors((prev) => ({ ...prev, confirmPassword: "" }));
+                        }}
                         autoComplete="new-password"
                         minLength={8}
+                        ariaInvalid={Boolean(fieldErrors.confirmPassword)}
+                        ariaDescribedBy={fieldErrors.confirmPassword ? "confirm-new-password-error" : undefined}
                     />
+                    {fieldErrors.confirmPassword && <p id="confirm-new-password-error" className="field-error" role="alert">{fieldErrors.confirmPassword}</p>}
                     <button className="auth-submit" type="submit" disabled={busy || !uid || !token}>
                         {busy ? "Updating password..." : "Reset password"}
                     </button>

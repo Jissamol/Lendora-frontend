@@ -44,6 +44,7 @@ export function BorrowRequestForm({ resource, onCancel, onSuccess }) {
         message: "",
         purpose: "",
     });
+    const [fieldErrors, setFieldErrors] = useState({});
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
 
@@ -56,16 +57,42 @@ export function BorrowRequestForm({ resource, onCancel, onSuccess }) {
                 ? { expected_return_date: "" }
                 : {}),
         }));
+        if (fieldErrors[name]) {
+            setFieldErrors((current) => ({ ...current, [name]: "" }));
+        }
     }
 
     async function submitRequest(event) {
         event.preventDefault();
-        setBusy(true);
         setError("");
+        const nextErrors = {};
+        const today = todayInputValue();
+        if (!form.start_date) {
+            nextErrors.start_date = "Choose a start date.";
+        } else if (form.start_date < today) {
+            nextErrors.start_date = "Start date cannot be in the past.";
+        }
+        if (!form.expected_return_date) {
+            nextErrors.expected_return_date = "Choose an expected return date.";
+        } else if (form.start_date && form.expected_return_date <= form.start_date) {
+            nextErrors.expected_return_date = "Return date must be after the start date.";
+        }
+        if (!form.message.trim()) {
+            nextErrors.message = "Write a short message to the lender.";
+        }
+        if (Object.keys(nextErrors).length > 0) {
+            setFieldErrors(nextErrors);
+            const firstKey = ["start_date", "expected_return_date", "message"].find((key) => nextErrors[key]);
+            if (firstKey) document.getElementById(`borrow-${firstKey}`)?.focus();
+            return;
+        }
+        setFieldErrors({});
+        setBusy(true);
         try {
             const { data } = await api.post("/api/borrow-requests/", {
                 resource_id: resource.id,
                 ...form,
+                message: form.message.trim(),
             });
             onSuccess(data);
         } catch (requestError) {
@@ -76,46 +103,59 @@ export function BorrowRequestForm({ resource, onCancel, onSuccess }) {
     }
 
     return (
-        <form className="borrow-request-form" onSubmit={submitRequest}>
+        <form className="borrow-request-form" onSubmit={submitRequest} noValidate>
             <h3>Request to borrow</h3>
             <p className="borrow-form-resource">{resource.title} · {resource.category?.name}</p>
             {error && <p className="borrow-notice error" role="alert">{error}</p>}
-            <label>
+            <label htmlFor="borrow-start_date">
                 Requested start date
                 <input
+                    id="borrow-start_date"
                     name="start_date"
                     type="date"
                     min={todayInputValue()}
                     value={form.start_date}
                     onChange={updateField}
                     required
+                    aria-invalid={Boolean(fieldErrors.start_date) || undefined}
+                    aria-describedby={fieldErrors.start_date ? "borrow-start-date-error" : undefined}
                 />
+                {fieldErrors.start_date && <p id="borrow-start-date-error" className="field-error" role="alert">{fieldErrors.start_date}</p>}
             </label>
-            <label>
+            <label htmlFor="borrow-expected_return_date">
                 Expected return date
                 <input
+                    id="borrow-expected_return_date"
                     name="expected_return_date"
                     type="date"
                     min={minimumReturnDate(form.start_date)}
                     value={form.expected_return_date}
                     onChange={updateField}
                     required
+                    aria-invalid={Boolean(fieldErrors.expected_return_date) || undefined}
+                    aria-describedby={fieldErrors.expected_return_date ? "borrow-return-date-error" : undefined}
                 />
+                {fieldErrors.expected_return_date && <p id="borrow-return-date-error" className="field-error" role="alert">{fieldErrors.expected_return_date}</p>}
             </label>
-            <label>
+            <label htmlFor="borrow-message">
                 Message to the lender
                 <textarea
+                    id="borrow-message"
                     name="message"
                     rows="3"
                     maxLength="1000"
                     value={form.message}
                     onChange={updateField}
                     required
+                    aria-invalid={Boolean(fieldErrors.message) || undefined}
+                    aria-describedby={fieldErrors.message ? "borrow-message-error" : undefined}
                 />
+                {fieldErrors.message && <p id="borrow-message-error" className="field-error" role="alert">{fieldErrors.message}</p>}
             </label>
-            <label>
+            <label htmlFor="borrow-purpose">
                 Borrowing purpose <span className="borrow-optional">(optional)</span>
                 <textarea
+                    id="borrow-purpose"
                     name="purpose"
                     rows="2"
                     maxLength="500"
@@ -256,13 +296,20 @@ function BorrowRequestRow({ request, mode, busy, onAction }) {
             </div>
             <div className="borrow-record-actions">
                 <StatusPill status={request.status} />
-                <Link className="secondary-action" to={`/borrow-requests/${request.id}`}>Details</Link>
+                <Link
+                    className="secondary-action"
+                    to={`/borrow-requests/${request.id}`}
+                    aria-label={`View request details for ${resource.title}`}
+                >
+                    Details
+                </Link>
                 {mode === "lender" && request.status === "pending" && (
                     <>
                         <button
                             className="primary-action"
                             type="button"
                             disabled={busy}
+                            aria-label={`Approve borrow request for ${resource.title}`}
                             onClick={() => onAction(request.id, "approve")}
                         >
                             Approve
@@ -271,6 +318,7 @@ function BorrowRequestRow({ request, mode, busy, onAction }) {
                             className="danger-action"
                             type="button"
                             disabled={busy}
+                            aria-label={`Reject borrow request for ${resource.title}`}
                             onClick={() => onAction(request.id, "reject")}
                         >
                             Reject
@@ -282,6 +330,7 @@ function BorrowRequestRow({ request, mode, busy, onAction }) {
                         className="danger-action"
                         type="button"
                         disabled={busy}
+                        aria-label={`Cancel borrow request for ${resource.title}`}
                         onClick={() => onAction(request.id, "cancel")}
                     >
                         Cancel request
@@ -297,6 +346,7 @@ function BorrowRequestRow({ request, mode, busy, onAction }) {
                             className="primary-action"
                             type="button"
                             disabled={busy}
+                            aria-label={`Confirm collection for ${resource.title}`}
                             onClick={() => onAction(request.id, "start")}
                         >
                             Confirm collection
@@ -307,6 +357,7 @@ function BorrowRequestRow({ request, mode, busy, onAction }) {
                         className="primary-action"
                         type="button"
                         disabled={busy}
+                        aria-label={`Request return for ${resource.title}`}
                         onClick={() => onAction(request.id, "return")}
                     >
                         Request return
@@ -317,6 +368,7 @@ function BorrowRequestRow({ request, mode, busy, onAction }) {
                         className="primary-action"
                         type="button"
                         disabled={busy}
+                        aria-label={`Confirm return for ${resource.title}`}
                         onClick={() => onAction(request.id, "complete")}
                     >
                         Confirm return
@@ -343,6 +395,7 @@ export function BorrowRequestDetails() {
         condition_after: "",
     });
     const [disputeBusy, setDisputeBusy] = useState(false);
+    const [disputeFieldErrors, setDisputeFieldErrors] = useState({});
     const [disputeError, setDisputeError] = useState("");
     const role = localStorage.getItem("userRole");
     const dashboard = DASHBOARDS[role] || "/";
@@ -353,6 +406,9 @@ export function BorrowRequestDetails() {
             .then(({ data }) => {
                 if (!current) return null;
                 setRequest(data);
+                if (data?.resource?.title) {
+                    document.title = `${data.resource.title} — Borrow request — Lendora`;
+                }
                 setDisputeDraft((draft) => ({
                     ...draft,
                     condition_before: draft.condition_before || data.resource.condition,
@@ -392,11 +448,24 @@ export function BorrowRequestDetails() {
 
     async function submitDispute(event) {
         event.preventDefault();
-        setDisputeBusy(true);
         setDisputeError("");
         setNotice("");
+        const nextErrors = {};
+        if (!disputeDraft.subject.trim()) nextErrors.subject = "Enter a subject for the issue.";
+        if (!disputeDraft.description.trim()) nextErrors.description = "Provide details about the issue.";
+        if (Object.keys(nextErrors).length > 0) {
+            setDisputeFieldErrors(nextErrors);
+            document.getElementById(nextErrors.subject ? "dispute-subject" : "dispute-description")?.focus();
+            return;
+        }
+        setDisputeFieldErrors({});
+        setDisputeBusy(true);
         try {
-            await api.post(`/api/borrow-requests/${id}/disputes/`, disputeDraft);
+            await api.post(`/api/borrow-requests/${id}/disputes/`, {
+                ...disputeDraft,
+                subject: disputeDraft.subject.trim(),
+                description: disputeDraft.description.trim(),
+            });
             const { data } = await api.get(`/api/borrow-requests/${id}/disputes/`);
             setDisputeData(data);
             setNotice("Condition or damage report submitted.");
@@ -437,15 +506,16 @@ export function BorrowRequestDetails() {
     };
 
     return (
-        <main className="borrow-page">
+        <div className="borrow-page">
+            <a className="skip-link" href="#main-content">Skip to main content</a>
             <header className="borrow-page-header">
-                <Link to="/" className="resource-brand">
-                    <span className="resource-brand-mark">L</span>
+                <Link to="/" className="resource-brand" aria-label="Lendora home">
+                    <span className="resource-brand-mark" aria-hidden="true">L</span>
                     Lendora
                 </Link>
                 <Link className="secondary-action" to={dashboard}>Dashboard</Link>
             </header>
-            <section className="borrow-detail-card">
+            <main className="borrow-detail-card" id="main-content" tabIndex={-1}>
                 {loading ? (
                     <LoadingState label="Loading request details…" />
                 ) : error && !request ? (
@@ -535,26 +605,40 @@ export function BorrowRequestDetails() {
                                 </article>
                             ))}
                             {disputeData.can_report && (
-                                <form className="borrow-dispute-form" onSubmit={submitDispute}>
+                                <form className="borrow-dispute-form" onSubmit={submitDispute} noValidate>
                                     <h3>Report an issue</h3>
-                                    <label>
+                                    <label htmlFor="dispute-subject">
                                         <span>Subject</span>
                                         <input
+                                            id="dispute-subject"
                                             maxLength="160"
                                             value={disputeDraft.subject}
-                                            onChange={(event) => setDisputeDraft((draft) => ({ ...draft, subject: event.target.value }))}
+                                            aria-invalid={Boolean(disputeFieldErrors.subject) || undefined}
+                                            aria-describedby={disputeFieldErrors.subject ? "dispute-subject-error" : undefined}
+                                            onChange={(event) => {
+                                                setDisputeDraft((draft) => ({ ...draft, subject: event.target.value }));
+                                                if (disputeFieldErrors.subject) setDisputeFieldErrors((prev) => ({ ...prev, subject: "" }));
+                                            }}
                                             required
                                         />
+                                        {disputeFieldErrors.subject && <p id="dispute-subject-error" className="field-error" role="alert">{disputeFieldErrors.subject}</p>}
                                     </label>
-                                    <label>
+                                    <label htmlFor="dispute-description">
                                         <span>Details</span>
                                         <textarea
+                                            id="dispute-description"
                                             rows="4"
                                             maxLength="2000"
                                             value={disputeDraft.description}
-                                            onChange={(event) => setDisputeDraft((draft) => ({ ...draft, description: event.target.value }))}
+                                            aria-invalid={Boolean(disputeFieldErrors.description) || undefined}
+                                            aria-describedby={disputeFieldErrors.description ? "dispute-description-error" : undefined}
+                                            onChange={(event) => {
+                                                setDisputeDraft((draft) => ({ ...draft, description: event.target.value }));
+                                                if (disputeFieldErrors.description) setDisputeFieldErrors((prev) => ({ ...prev, description: "" }));
+                                            }}
                                             required
                                         />
+                                        {disputeFieldErrors.description && <p id="dispute-description-error" className="field-error" role="alert">{disputeFieldErrors.description}</p>}
                                     </label>
                                     <div className="borrow-dispute-condition-fields">
                                         <label>
@@ -596,8 +680,8 @@ export function BorrowRequestDetails() {
                         </section>
                     </>
                 )}
-            </section>
-        </main>
+            </main>
+        </div>
     );
 }
 

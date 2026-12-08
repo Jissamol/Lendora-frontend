@@ -16,14 +16,46 @@
     background: #ffffff;
 }
 
+.dashboard-sidebar-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.dashboard-sidebar-top > div {
+    display: grid;
+    gap: 10px;
+}
+
 .dashboard-sidebar .logo {
     padding: 0 8px;
+}
+
+.dashboard-menu-toggle {
+    display: none;
+    align-items: center;
+    gap: 7px;
+    min-height: 44px;
+    padding: 8px 14px;
+    border: 1px solid #b8c9bc;
+    border-radius: 10px;
+    background: #fff;
+    color: #173a2b;
+    cursor: pointer;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.dashboard-menu-toggle:hover {
+    background: #eef6ef;
 }
 
 .dashboard-role {
     margin: 0;
     padding: 0 8px;
-    color: #388452;
+    color: #2b6e42;
     font-size: 12px;
     font-weight: 750;
     letter-spacing: 0.8px;
@@ -84,7 +116,7 @@
 .dashboard-intro {
     max-width: 640px;
     margin: 8px 0 0;
-    color: #64746a;
+    color: #55665c;
     line-height: 1.6;
 }
 
@@ -106,7 +138,7 @@
 }
 
 .dashboard-user span {
-    color: #64746a;
+    color: #55665c;
     font-size: 13px;
 }
 
@@ -145,7 +177,7 @@
 .stat-card span,
 .stat-card small {
     display: block;
-    color: #64746a;
+    color: #55665c;
 }
 
 .stat-card span {
@@ -227,7 +259,7 @@
 .request-form input {
     width: 100%;
     padding: 11px 13px;
-    border: 1px solid #d5dfd6;
+    border: 1px solid #9db0a1;
     border-radius: 9px;
     background: #fff;
     color: #172b23;
@@ -310,7 +342,7 @@
 .record-list p,
 .activity-list time {
     margin: 4px 0 0;
-    color: #64746a;
+    color: #55665c;
     font-size: 13px;
 }
 
@@ -366,6 +398,11 @@
 .borrower-hero-visual {
     position: relative;
     z-index: 1;
+}
+
+.borrower-hero :focus-visible {
+    outline: 3px solid #ffffff;
+    outline-offset: 2px;
 }
 
 .borrower-hero-copy {
@@ -543,7 +580,7 @@
 }
 
 .borrower-stat-card > small {
-    color: #718077;
+    color: #57685d;
     font-size: 12px;
 }
 
@@ -584,7 +621,7 @@
 
 .borrower-section-kicker {
     margin: 0;
-    color: #388452;
+    color: #2b6e42;
     font-size: 11px;
     font-weight: 750;
     letter-spacing: 0.65px;
@@ -668,7 +705,7 @@
 
 .borrower-resource-copy > small {
     overflow: hidden;
-    color: #388452;
+    color: #2b6e42;
     font-size: 11px;
     font-weight: 750;
     text-overflow: ellipsis;
@@ -684,7 +721,7 @@
 }
 
 .borrower-resource-copy > span:not(.borrower-resource-link) {
-    color: #64746a;
+    color: #55665c;
     font-size: 11px;
     line-height: 1.45;
 }
@@ -752,7 +789,7 @@
 
 .borrower-empty-resources p {
     margin: 4px 0 0;
-    color: #64746a;
+    color: #55665c;
     font-size: 12px;
     line-height: 1.5;
 }
@@ -803,12 +840,12 @@
 
 .borrower-quick-link small {
     margin-top: 3px;
-    color: #718077;
+    color: #57685d;
     font-size: 11px;
 }
 
 .borrower-quick-link > svg:last-child {
-    color: #718077;
+    color: #57685d;
     transition: transform 150ms ease;
 }
 
@@ -886,7 +923,7 @@
 
 .empty-state {
     padding: 28px 8px;
-    color: #64746a;
+    color: #55665c;
     text-align: center;
 }
 
@@ -955,13 +992,13 @@
 .resource-card p,
 .resource-kicker {
     margin: 0;
-    color: #64746a;
+    color: #55665c;
     font-size: 14px;
     line-height: 1.5;
 }
 
 .resource-kicker {
-    color: #388452;
+    color: #2b6e42;
     font-size: 12px;
     font-weight: 750;
     letter-spacing: 0.6px;
@@ -1002,7 +1039,7 @@
 .portal-loading {
     margin: 0;
     padding: 72px 7%;
-    color: #64746a;
+    color: #55665c;
 }
 
 .admin-message {
@@ -1024,7 +1061,7 @@
 
 .admin-loading {
     padding: 42px 10px;
-    color: #64746a;
+    color: #55665c;
     text-align: center;
 }
 
@@ -1113,7 +1150,7 @@
 .admin-chart-label {
     width: 100%;
     overflow: hidden;
-    color: #64746a;
+    color: #55665c;
     font-size: 10px;
     text-align: center;
     text-overflow: ellipsis;
@@ -1153,7 +1190,7 @@
     width: 100%;
     min-height: 40px;
     padding: 9px 11px;
-    border: 1px solid #d5dfd6;
+    border: 1px solid #9db0a1;
     border-radius: 9px;
     background: #fff;
     color: #172b23;
@@ -1168,7 +1205,7 @@
 
 .admin-record-content > p {
     margin: 5px 0;
-    color: #64746a;
+    color: #55665c;
     font-size: 13px;
 }
 
@@ -1213,7 +1250,7 @@
 
 .admin-category-eyebrow {
     margin: 0 0 7px;
-    color: #388452;
+    color: #2b6e42;
     font-size: 11px;
     font-weight: 800;
     letter-spacing: 0.9px;
@@ -1230,7 +1267,7 @@
 
 .admin-category-copy > p:not(.admin-category-eyebrow) {
     margin: 7px 0 0;
-    color: #64746a;
+    color: #55665c;
     font-size: 14px;
     line-height: 1.55;
 }
@@ -1240,7 +1277,7 @@
     flex-wrap: wrap;
     gap: 5px 8px;
     margin-top: 15px;
-    color: #64746a;
+    color: #55665c;
     font-size: 12px;
     line-height: 1.5;
 }
@@ -1268,7 +1305,7 @@
 }
 
 .admin-category-action small {
-    color: #718077;
+    color: #57685d;
     font-size: 12px;
 }
 
@@ -1278,7 +1315,7 @@
     justify-content: center;
     gap: 18px;
     margin-top: 20px;
-    color: #64746a;
+    color: #55665c;
     font-size: 13px;
 }
 
@@ -1324,7 +1361,7 @@
 }
 
 .admin-user-modal > p {
-    color: #64746a;
+    color: #55665c;
     font-size: 13px;
     line-height: 1.6;
 }
@@ -1351,7 +1388,7 @@
 }
 
 .admin-detail-list span {
-    color: #64746a;
+    color: #55665c;
     font-size: 12px;
 }
 
@@ -1362,19 +1399,38 @@
 
     .dashboard-sidebar {
         gap: 12px;
+        padding: 14px 18px;
         border-right: 0;
         border-bottom: 1px solid #e3ebe2;
     }
 
+    .dashboard-sidebar .logo {
+        padding: 0;
+    }
+
+    .dashboard-role {
+        padding: 0;
+    }
+
+    .dashboard-menu-toggle {
+        display: inline-flex;
+    }
+
     .dashboard-nav {
-        display: flex;
-        gap: 8px;
-        max-width: 100%;
-        overflow-x: auto;
+        display: none;
+        grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+        gap: 6px;
+        padding-top: 6px;
+        border-top: 1px solid #e3ebe2;
+    }
+
+    .dashboard-nav.open {
+        display: grid;
     }
 
     .dashboard-user {
-        align-items: flex-start;
+        align-items: center;
+        flex-wrap: wrap;
         min-width: 0;
     }
 
@@ -1383,8 +1439,9 @@
     }
 
     .nav-item {
-        width: auto;
-        white-space: nowrap;
+        width: 100%;
+        min-height: 44px;
+        white-space: normal;
     }
 
     .dashboard-topbar,

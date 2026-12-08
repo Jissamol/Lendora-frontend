@@ -38,7 +38,7 @@
 
 .review-eyebrow {
     margin: 0 0 5px;
-    color: #388452;
+    color: #2b6e42;
     font-size: 11px;
     font-weight: 800;
     letter-spacing: 0.7px;
@@ -50,7 +50,7 @@
     grid-template-columns: auto auto;
     align-items: center;
     gap: 2px 8px;
-    color: #617468;
+    color: #55665c;
     font-size: 12px;
 }
 
@@ -80,11 +80,11 @@
 
 .review-star-picker button {
     display: grid;
-    padding: 3px;
+    padding: 4px;
     border: 0;
     border-radius: 5px;
     background: transparent;
-    color: #a7b0aa;
+    color: #6d7a72;
     cursor: pointer;
 }
 
@@ -130,13 +130,13 @@
 }
 
 .review-card time {
-    color: #7b8980;
+    color: #57685d;
     font-size: 12px;
 }
 
 .review-comment {
     margin: 8px 0 0;
-    color: #53645a;
+    color: #46574d;
     font-size: 14px;
     line-height: 1.6;
     white-space: pre-wrap;
@@ -176,7 +176,7 @@
 
 .review-report-form label span,
 .user-review-form label span {
-    color: #718078;
+    color: #57685d;
     font-weight: 400;
 }
 
@@ -185,7 +185,7 @@
 .user-review-form textarea {
     width: 100%;
     padding: 10px 12px;
-    border: 1px solid #d5dfd6;
+    border: 1px solid #9db0a1;
     border-radius: 9px;
     background: #fff;
     color: #172b23;
@@ -232,7 +232,7 @@
 
 .review-empty {
     margin: 14px 0 0;
-    color: #718078;
+    color: #57685d;
     font-size: 14px;
 }
 
@@ -259,7 +259,7 @@
 }
 
 .admin-review-reports .panel-heading > span {
-    color: #64746a;
+    color: #55665c;
     font-size: 13px;
 }
 
@@ -271,7 +271,7 @@
 .admin-review-report-content > time {
     display: block;
     margin: 5px 0;
-    color: #64746a;
+    color: #55665c;
     font-size: 13px;
 }
 
@@ -295,7 +295,7 @@
     justify-content: center;
     gap: 14px;
     margin-top: 18px;
-    color: #64746a;
+    color: #55665c;
     font-size: 13px;
 }
 
@@ -317,7 +317,7 @@
 
 .borrow-review-panel header > p:last-child {
     margin: 7px 0 0;
-    color: #64746a;
+    color: #55665c;
     font-size: 14px;
 }
 

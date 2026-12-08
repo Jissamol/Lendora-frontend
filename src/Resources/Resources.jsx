@@ -86,26 +86,34 @@ function useCategories(refresh = 0) {
 function ResourceShell({ title, eyebrow, description, children, action }) {
     const role = localStorage.getItem("userRole");
     const dashboard = DASHBOARD_PATHS[role] || "/";
+    const { pathname } = useLocation();
     return (
-        <main className="resource-page">
+        <div className="resource-page">
+            <a className="skip-link" href="#main-content">Skip to main content</a>
             <header className="resource-topbar">
-                <Link to="/" className="resource-brand">
-                    <span className="resource-brand-mark">L</span>
+                <Link to="/" className="resource-brand" aria-label="Lendora home">
+                    <span className="resource-brand-mark" aria-hidden="true">L</span>
                     Lendora
                 </Link>
                 <nav aria-label="Resource navigation">
-                    <Link to="/resources">Browse resources</Link>
-                    <Link to="/community">Community</Link>
-                    {localStorage.getItem("accessToken") && <Link to="/my-resources">My resources</Link>}
-                    {localStorage.getItem("accessToken") && <Link to="/favorites">Favorites</Link>}
-                    {role === "admin" && <Link to="/manage-categories">Categories</Link>}
+                    <Link to="/resources" aria-current={pathname === "/resources" ? "page" : undefined}>Browse resources</Link>
+                    <Link to="/community" aria-current={pathname === "/community" ? "page" : undefined}>Community</Link>
+                    {localStorage.getItem("accessToken") && (
+                        <Link to="/my-resources" aria-current={pathname === "/my-resources" ? "page" : undefined}>My resources</Link>
+                    )}
+                    {localStorage.getItem("accessToken") && (
+                        <Link to="/favorites" aria-current={pathname === "/favorites" ? "page" : undefined}>Favorites</Link>
+                    )}
+                    {role === "admin" && (
+                        <Link to="/manage-categories" aria-current={pathname === "/manage-categories" ? "page" : undefined}>Categories</Link>
+                    )}
                     <Link className="resource-back-link" to={dashboard}>
                         <ArrowLeft size={16} aria-hidden="true" />
                         Dashboard
                     </Link>
                 </nav>
             </header>
-            <div className="resource-content">
+            <main className="resource-content" id="main-content" tabIndex={-1}>
                 <div className="resource-page-heading">
                     <div>
                         <p className="resource-eyebrow">{eyebrow}</p>
@@ -115,22 +123,26 @@ function ResourceShell({ title, eyebrow, description, children, action }) {
                     {action}
                 </div>
                 {children}
-            </div>
-        </main>
+            </main>
+        </div>
     );
 }
 
-function ResourceImage({ image, title, className = "" }) {
+function ResourceImage({ image, title, className = "", decorative = false }) {
     if (!image) {
         return (
-            <div className={`resource-image-placeholder ${className}`} aria-label="No resource image">
+            <div
+                className={`resource-image-placeholder ${className}`}
+                aria-hidden={decorative || undefined}
+                aria-label={decorative ? undefined : "No resource image"}
+            >
                 <PackagePlus size={32} aria-hidden="true" />
                 <span>Community share</span>
             </div>
         );
     }
     const src = image.startsWith("http") ? image : `${API_URL}${image}`;
-    return <img className={`resource-image ${className}`} src={src} alt={title} loading="lazy" decoding="async" />;
+    return <img className={`resource-image ${className}`} src={src} alt={decorative ? "" : title} loading="lazy" decoding="async" />;
 }
 
 function ResourceCard({
@@ -145,17 +157,19 @@ function ResourceCard({
     const image = resource.images?.[0]?.image;
     return (
         <article className="resource-tile">
-            <Link className="resource-tile-image" to={`/resources/${resource.id}`}>
-                <ResourceImage image={image} title={resource.title} />
+            <Link className="resource-tile-image" to={`/resources/${resource.id}`} tabIndex={-1} aria-hidden="true">
+                <ResourceImage image={image} title="" decorative />
                 <span className={`resource-status status-${resource.availability_status}`}>
                     {AVAILABILITY_LABELS[resource.availability_status] || resource.availability_status}
                 </span>
             </Link>
             <div className="resource-tile-content">
                 <p className="resource-tile-category">{resource.category?.name || "Uncategorized"}</p>
-                <Link className="resource-tile-title" to={`/resources/${resource.id}`}>
-                    {resource.title}
-                </Link>
+                <h2 className="resource-tile-heading">
+                    <Link className="resource-tile-title" to={`/resources/${resource.id}`}>
+                        {resource.title}
+                    </Link>
+                </h2>
                 <p className="resource-tile-description">{resource.description}</p>
                 <div className="resource-tile-meta">
                     <span>{CONDITION_LABELS[resource.condition] || resource.condition}</span>
@@ -170,7 +184,13 @@ function ResourceCard({
                     Added {new Date(resource.created_at).toLocaleDateString()}
                 </p>
                 <div className="resource-card-actions">
-                    <Link className="resource-button secondary" to={`/resources/${resource.id}`}>View details</Link>
+                    <Link
+                        className="resource-button secondary"
+                        to={`/resources/${resource.id}`}
+                        aria-label={`View details for ${resource.title}`}
+                    >
+                        View details
+                    </Link>
                     {onToggleFavorite && (!resource.is_owner || allowOwnerFavorite) && (
                         <button
                             className={`resource-icon-button favorite${resource.is_favorite ? " active" : ""}`}
@@ -185,7 +205,13 @@ function ResourceCard({
                     )}
                     {manage && (
                         <>
-                        <Link className="resource-button secondary" to={`/resources/${resource.id}/edit`}>Edit</Link>
+                        <Link
+                            className="resource-button secondary"
+                            to={`/resources/${resource.id}/edit`}
+                            aria-label={`Edit ${resource.title}`}
+                        >
+                            Edit
+                        </Link>
                         <label className="resource-status-control">
                             <span className="sr-only">Availability</span>
                             <select
@@ -387,7 +413,16 @@ export function ResourceBrowser() {
         else next.delete("city");
         if (state.trim()) next.set("state", state.trim());
         else next.delete("state");
+        if (distanceChoice === "custom" && customDistance !== "") {
+            const radius = Number(customDistance);
+            if (!Number.isFinite(radius) || radius < 0.1 || radius > 500) {
+                setError("Enter a custom radius between 0.1 and 500 km.");
+                return;
+            }
+            next.set("distance_km", customDistance);
+        }
         next.delete("page");
+        setError("");
         setLoading(true);
         setSearchParams(next);
     }
@@ -704,6 +739,7 @@ export function ResourceBrowser() {
                             <button
                                 className="resource-button secondary"
                                 type="button"
+                                aria-expanded={showLocationPicker}
                                 onClick={() => {
                                     setSelectedLocation(origin);
                                     setShowLocationPicker((open) => !open);
@@ -793,11 +829,16 @@ export function ResourceBrowser() {
                     <div className="resource-location-picker-heading">
                         <div>
                             <h2>Select a search point</h2>
-                            <p>Click the map to set an approximate center. This does not grant browser location access.</p>
+                            <p>Click the map to set an approximate center. This does not grant browser location access. Keyboard users can enter coordinates manually above.</p>
                         </div>
-                        <button className="resource-button primary" type="button" onClick={chooseMapLocation} disabled={!selectedLocation}>
-                            Use selected point
-                        </button>
+                        <div className="resource-detail-actions">
+                            <button className="resource-button primary" type="button" onClick={chooseMapLocation} disabled={!selectedLocation}>
+                                Use selected point
+                            </button>
+                            <button className="resource-button secondary" type="button" onClick={() => setShowLocationPicker(false)}>
+                                Close
+                            </button>
+                        </div>
                     </div>
                     <Suspense fallback={<LoadingState label="Loading map…" />}>
                         <LocationPickerMap
@@ -997,17 +1038,19 @@ function ResourceManager({ admin = false, favorites = false }) {
             )}
         >
             <form className="resource-filters manager-filters" onSubmit={applySearch}>
-                <label className="resource-search">
-                    <Search size={18} aria-hidden="true" />
-                    <input
-                        type="search"
-                        value={search}
-                        onChange={(event) => setSearch(event.target.value)}
-                        placeholder="Search your resources..."
-                        aria-label="Search your resources"
-                    />
+                <div className="resource-search-group">
+                    <label className="resource-search">
+                        <Search size={18} aria-hidden="true" />
+                        <input
+                            type="search"
+                            value={search}
+                            onChange={(event) => setSearch(event.target.value)}
+                            placeholder="Search your resources..."
+                            aria-label="Search your resources"
+                        />
+                    </label>
                     <button className="resource-button primary" type="submit">Search</button>
-                </label>
+                </div>
                 <label>
                     <span>Category</span>
                     <select value={category} onChange={(event) => { setLoading(true); setCategory(event.target.value); setPage(1); }}>
@@ -1099,6 +1142,7 @@ export function ResourceEditor() {
     const [removedImages, setRemovedImages] = useState([]);
     const [loading, setLoading] = useState(isEditing);
     const [saving, setSaving] = useState(false);
+    const [fieldErrors, setFieldErrors] = useState({});
     const [error, setError] = useState("");
 
     useEffect(() => {
@@ -1172,11 +1216,57 @@ export function ResourceEditor() {
     function updateField(event) {
         const { name, value } = event.target;
         setForm((current) => ({ ...current, [name]: value }));
+        if (fieldErrors[name]) {
+            setFieldErrors((current) => ({ ...current, [name]: "" }));
+        }
     }
 
     async function submit(event) {
         event.preventDefault();
         setError("");
+        const nextErrors = {};
+        if (!form.title.trim()) nextErrors.title = "Enter a resource title.";
+        if (!form.description.trim()) nextErrors.description = "Enter a description for your resource.";
+        if (!form.category_id) nextErrors.category_id = "Choose a category.";
+        if (!form.location.trim()) nextErrors.location = "Enter an approximate pickup area.";
+        const hasLat = form.latitude !== "" && form.latitude != null;
+        const hasLng = form.longitude !== "" && form.longitude != null;
+        if (hasLat !== hasLng) {
+            if (!hasLat) nextErrors.latitude = "Enter latitude along with longitude.";
+            if (!hasLng) nextErrors.longitude = "Enter longitude along with latitude.";
+        } else if (hasLat && hasLng) {
+            const lat = Number(form.latitude);
+            const lng = Number(form.longitude);
+            if (!Number.isFinite(lat) || lat < -90 || lat > 90) nextErrors.latitude = "Latitude must be between -90 and 90.";
+            if (!Number.isFinite(lng) || lng < -180 || lng > 180) nextErrors.longitude = "Longitude must be between -180 and 180.";
+        }
+        const minDays = form.minimum_lending_days === "" ? null : Number(form.minimum_lending_days);
+        const maxDays = form.maximum_lending_days === "" ? null : Number(form.maximum_lending_days);
+        if (minDays !== null && (!Number.isInteger(minDays) || minDays < 1)) {
+            nextErrors.minimum_lending_days = "Minimum days must be at least 1.";
+        }
+        if (maxDays !== null && (!Number.isInteger(maxDays) || maxDays < 1)) {
+            nextErrors.maximum_lending_days = "Maximum days must be at least 1.";
+        }
+        if (minDays !== null && maxDays !== null && minDays > maxDays) {
+            nextErrors.maximum_lending_days = "Maximum days must be at least the minimum days.";
+        }
+        if (Object.keys(nextErrors).length > 0) {
+            setFieldErrors(nextErrors);
+            const firstKey = [
+                "title",
+                "description",
+                "category_id",
+                "location",
+                "latitude",
+                "longitude",
+                "minimum_lending_days",
+                "maximum_lending_days",
+            ].find((key) => nextErrors[key]);
+            if (firstKey) document.getElementById(`resource-field-${firstKey}`)?.focus();
+            return;
+        }
+        setFieldErrors({});
         setSaving(true);
         const payload = new FormData();
         Object.entries(form).forEach(([key, value]) => {
@@ -1215,18 +1305,38 @@ export function ResourceEditor() {
             ) : isEditing && !resource ? (
                 <p className="resource-notice error" role="alert">{error || "Unable to edit this resource."}</p>
             ) : (
-                <form className="resource-editor" onSubmit={submit}>
+                <form className="resource-editor" onSubmit={submit} noValidate>
                     {(categoryError || error) && (
                         <p className="resource-notice error" role="alert">{error || categoryError}</p>
                     )}
                     <div className="resource-form-grid">
-                        <label className="resource-field full">
+                        <label className="resource-field full" htmlFor="resource-field-title">
                             <span>Resource title</span>
-                            <input name="title" value={form.title} onChange={updateField} maxLength="160" required />
+                            <input
+                                id="resource-field-title"
+                                name="title"
+                                value={form.title}
+                                onChange={updateField}
+                                maxLength="160"
+                                required
+                                aria-invalid={Boolean(fieldErrors.title) || undefined}
+                                aria-describedby={fieldErrors.title ? "resource-error-title" : undefined}
+                            />
+                            {fieldErrors.title && <p id="resource-error-title" className="field-error" role="alert">{fieldErrors.title}</p>}
                         </label>
-                        <label className="resource-field full">
+                        <label className="resource-field full" htmlFor="resource-field-description">
                             <span>Description</span>
-                            <textarea name="description" rows="5" value={form.description} onChange={updateField} required />
+                            <textarea
+                                id="resource-field-description"
+                                name="description"
+                                rows="5"
+                                value={form.description}
+                                onChange={updateField}
+                                required
+                                aria-invalid={Boolean(fieldErrors.description) || undefined}
+                                aria-describedby={fieldErrors.description ? "resource-error-description" : undefined}
+                            />
+                            {fieldErrors.description && <p id="resource-error-description" className="field-error" role="alert">{fieldErrors.description}</p>}
                         </label>
                         <div className="full">
                             <AIDescriptionGenerator
@@ -1246,12 +1356,21 @@ export function ResourceEditor() {
                                 placeholder="e.g. gardening, outdoor, lawn"
                             />
                         </label>
-                        <label className="resource-field">
+                        <label className="resource-field" htmlFor="resource-field-category_id">
                             <span>Category</span>
-                            <select name="category_id" value={form.category_id} onChange={updateField} required>
+                            <select
+                                id="resource-field-category_id"
+                                name="category_id"
+                                value={form.category_id}
+                                onChange={updateField}
+                                required
+                                aria-invalid={Boolean(fieldErrors.category_id) || undefined}
+                                aria-describedby={fieldErrors.category_id ? "resource-error-category_id" : undefined}
+                            >
                                 <option value="">Choose a category</option>
                                 {categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
                             </select>
+                            {fieldErrors.category_id && <p id="resource-error-category_id" className="field-error" role="alert">{fieldErrors.category_id}</p>}
                         </label>
                         <label className="resource-field">
                             <span>Condition</span>
@@ -1261,16 +1380,20 @@ export function ResourceEditor() {
                                 ))}
                             </select>
                         </label>
-                        <label className="resource-field">
+                        <label className="resource-field" htmlFor="resource-field-location">
                             <span>Approximate pickup area</span>
                             <input
+                                id="resource-field-location"
                                 name="location"
                                 value={form.location}
                                 onChange={updateField}
                                 maxLength="180"
                                 placeholder="Neighborhood or town only"
                                 required
+                                aria-invalid={Boolean(fieldErrors.location) || undefined}
+                                aria-describedby={fieldErrors.location ? "resource-error-location" : undefined}
                             />
+                            {fieldErrors.location && <p id="resource-error-location" className="field-error" role="alert">{fieldErrors.location}</p>}
                         </label>
                         <label className="resource-field">
                             <span>City</span>
@@ -1302,24 +1425,68 @@ export function ResourceEditor() {
                         </label>
                         <div className="resource-coordinate-fields full">
                             <p>Optional: add coordinates for nearby sorting. Use the center of your neighborhood, never your home address.</p>
-                            <label className="resource-field">
+                            <label className="resource-field" htmlFor="resource-field-latitude">
                                 <span>Approximate latitude</span>
-                                <input name="latitude" type="number" min="-90" max="90" step="0.000001" value={form.latitude} onChange={updateField} />
+                                <input
+                                    id="resource-field-latitude"
+                                    name="latitude"
+                                    type="number"
+                                    min="-90"
+                                    max="90"
+                                    step="0.000001"
+                                    value={form.latitude}
+                                    onChange={updateField}
+                                    aria-invalid={Boolean(fieldErrors.latitude) || undefined}
+                                    aria-describedby={fieldErrors.latitude ? "resource-error-latitude" : undefined}
+                                />
+                                {fieldErrors.latitude && <p id="resource-error-latitude" className="field-error" role="alert">{fieldErrors.latitude}</p>}
                             </label>
-                            <label className="resource-field">
+                            <label className="resource-field" htmlFor="resource-field-longitude">
                                 <span>Approximate longitude</span>
-                                <input name="longitude" type="number" min="-180" max="180" step="0.000001" value={form.longitude} onChange={updateField} />
+                                <input
+                                    id="resource-field-longitude"
+                                    name="longitude"
+                                    type="number"
+                                    min="-180"
+                                    max="180"
+                                    step="0.000001"
+                                    value={form.longitude}
+                                    onChange={updateField}
+                                    aria-invalid={Boolean(fieldErrors.longitude) || undefined}
+                                    aria-describedby={fieldErrors.longitude ? "resource-error-longitude" : undefined}
+                                />
+                                {fieldErrors.longitude && <p id="resource-error-longitude" className="field-error" role="alert">{fieldErrors.longitude}</p>}
                             </label>
                         </div>
                         <fieldset className="resource-duration full">
                             <legend>Borrowing duration (optional)</legend>
-                            <label className="resource-field">
+                            <label className="resource-field" htmlFor="resource-field-minimum_lending_days">
                                 <span>Minimum days</span>
-                                <input name="minimum_lending_days" type="number" min="1" value={form.minimum_lending_days} onChange={updateField} />
+                                <input
+                                    id="resource-field-minimum_lending_days"
+                                    name="minimum_lending_days"
+                                    type="number"
+                                    min="1"
+                                    value={form.minimum_lending_days}
+                                    onChange={updateField}
+                                    aria-invalid={Boolean(fieldErrors.minimum_lending_days) || undefined}
+                                    aria-describedby={fieldErrors.minimum_lending_days ? "resource-error-min-days" : undefined}
+                                />
+                                {fieldErrors.minimum_lending_days && <p id="resource-error-min-days" className="field-error" role="alert">{fieldErrors.minimum_lending_days}</p>}
                             </label>
-                            <label className="resource-field">
+                            <label className="resource-field" htmlFor="resource-field-maximum_lending_days">
                                 <span>Maximum days</span>
-                                <input name="maximum_lending_days" type="number" min="1" value={form.maximum_lending_days} onChange={updateField} />
+                                <input
+                                    id="resource-field-maximum_lending_days"
+                                    name="maximum_lending_days"
+                                    type="number"
+                                    min="1"
+                                    value={form.maximum_lending_days}
+                                    onChange={updateField}
+                                    aria-invalid={Boolean(fieldErrors.maximum_lending_days) || undefined}
+                                    aria-describedby={fieldErrors.maximum_lending_days ? "resource-error-max-days" : undefined}
+                                />
+                                {fieldErrors.maximum_lending_days && <p id="resource-error-max-days" className="field-error" role="alert">{fieldErrors.maximum_lending_days}</p>}
                             </label>
                         </fieldset>
                     </div>
@@ -1335,13 +1502,13 @@ export function ResourceEditor() {
                         </label>
                         {(existingImages.length > 0 || filePreviews.length > 0) && (
                             <div className="resource-image-list">
-                                {existingImages.map((image) => (
+                                {existingImages.map((image, index) => (
                                     <div className="resource-image-preview" key={`existing-${image.id}`}>
-                                        <ResourceImage image={image.image} title="Existing resource" />
+                                        <ResourceImage image={image.image} title={`Existing resource photo ${index + 1}`} />
                                         <button
                                             type="button"
                                             onClick={() => setRemovedImages((current) => [...current, image.id])}
-                                            aria-label="Remove existing image"
+                                            aria-label={`Remove existing image ${index + 1}`}
                                         >
                                             <Trash2 size={16} aria-hidden="true" />
                                         </button>
@@ -1401,7 +1568,10 @@ export function ResourceDetails() {
         let active = true;
         api.get(`/api/resources/${id}/`)
             .then(({ data }) => {
-                if (active) setResource(data);
+                if (active) {
+                    setResource(data);
+                    if (data?.title) document.title = `${data.title} — Lendora`;
+                }
             })
             .catch((requestError) => {
                 if (active) setError(getErrorMessage(requestError));
@@ -1476,19 +1646,25 @@ export function ResourceDetails() {
                     )}
                     <section className="resource-gallery">
                         <div className="resource-gallery-main">
-                            <ResourceImage image={selectedImage} title={resource.title} />
+                            <ResourceImage
+                                image={selectedImage}
+                                title={images.length > 1
+                                    ? `${resource.title} — photo ${activeImage + 1} of ${images.length}`
+                                    : resource.title}
+                            />
                         </div>
                         {images.length > 1 && (
-                            <div className="resource-gallery-thumbnails" aria-label="Resource photo gallery">
+                            <div className="resource-gallery-thumbnails" role="group" aria-label="Resource photo gallery">
                                 {images.map((image, index) => (
                                     <button
                                         key={image.id}
                                         type="button"
                                         className={index === activeImage ? "active" : ""}
                                         onClick={() => setActiveImage(index)}
-                                        aria-label={`Show photo ${index + 1}`}
+                                        aria-label={`Show photo ${index + 1} of ${images.length}`}
+                                        aria-pressed={index === activeImage}
                                     >
-                                        <ResourceImage image={image.image} title={`${resource.title} ${index + 1}`} />
+                                        <ResourceImage image={image.image} title="" decorative />
                                     </button>
                                 ))}
                             </div>
@@ -1550,6 +1726,7 @@ export function ResourceDetails() {
                             <button
                                 className="resource-button primary resource-borrow-button"
                                 type="button"
+                                aria-expanded={requestFormOpen}
                                 onClick={() => setRequestFormOpen((open) => !open)}
                             >
                                 {requestFormOpen ? "Close request form" : "Request to borrow"}
@@ -1582,15 +1759,23 @@ export function CategoryManager() {
     const { categories, error: categoryError } = useCategories(refresh);
     const [draft, setDraft] = useState({ name: "", description: "", image: null });
     const [editing, setEditing] = useState(null);
+    const [draftNameError, setDraftNameError] = useState("");
+    const [editNameError, setEditNameError] = useState("");
     const [error, setError] = useState("");
     const [success, setSuccess] = useState("");
     const [busy, setBusy] = useState(false);
     async function createCategory(event) {
         event.preventDefault();
+        if (!draft.name.trim()) {
+            setDraftNameError("Enter a category name.");
+            document.getElementById("new-category-name")?.focus();
+            return;
+        }
+        setDraftNameError("");
         setBusy(true);
         setError("");
         const payload = new FormData();
-        payload.append("name", draft.name);
+        payload.append("name", draft.name.trim());
         payload.append("description", draft.description);
         if (draft.image) payload.append("image", draft.image);
         try {
@@ -1607,10 +1792,16 @@ export function CategoryManager() {
 
     async function saveCategory(event) {
         event.preventDefault();
+        if (!editing.name.trim()) {
+            setEditNameError("Enter a category name.");
+            document.getElementById("edit-category-name")?.focus();
+            return;
+        }
+        setEditNameError("");
         setBusy(true);
         setError("");
         const payload = new FormData();
-        payload.append("name", editing.name);
+        payload.append("name", editing.name.trim());
         payload.append("description", editing.description);
         if (editing.image) payload.append("image", editing.image);
         try {
@@ -1652,11 +1843,23 @@ export function CategoryManager() {
             {(categoryError || error) && <p className="resource-notice error" role="alert">{error || categoryError}</p>}
             {success && <p className="resource-notice success" role="status">{success}</p>}
             <div className="category-manager-grid">
-                <form className="resource-editor category-form" onSubmit={createCategory}>
+                <form className="resource-editor category-form" onSubmit={createCategory} noValidate>
                     <h2>Add category</h2>
-                    <label className="resource-field">
+                    <label className="resource-field" htmlFor="new-category-name">
                         <span>Name</span>
-                        <input required maxLength="100" value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
+                        <input
+                            id="new-category-name"
+                            required
+                            maxLength="100"
+                            value={draft.name}
+                            aria-invalid={Boolean(draftNameError) || undefined}
+                            aria-describedby={draftNameError ? "new-category-name-error" : undefined}
+                            onChange={(event) => {
+                                setDraft({ ...draft, name: event.target.value });
+                                if (draftNameError) setDraftNameError("");
+                            }}
+                        />
+                        {draftNameError && <p id="new-category-name-error" className="field-error" role="alert">{draftNameError}</p>}
                     </label>
                     <label className="resource-field">
                         <span>Description</span>
@@ -1675,10 +1878,22 @@ export function CategoryManager() {
                     ) : categories.map((category) => (
                         <article className="category-row" key={category.id}>
                             {editing?.id === category.id ? (
-                                <form className="category-edit-form" onSubmit={saveCategory}>
-                                    <label className="resource-field">
+                                <form className="category-edit-form" onSubmit={saveCategory} noValidate>
+                                    <label className="resource-field" htmlFor="edit-category-name">
                                         <span>Name</span>
-                                        <input required maxLength="100" value={editing.name} onChange={(event) => setEditing({ ...editing, name: event.target.value })} />
+                                        <input
+                                            id="edit-category-name"
+                                            required
+                                            maxLength="100"
+                                            value={editing.name}
+                                            aria-invalid={Boolean(editNameError) || undefined}
+                                            aria-describedby={editNameError ? "edit-category-name-error" : undefined}
+                                            onChange={(event) => {
+                                                setEditing({ ...editing, name: event.target.value });
+                                                if (editNameError) setEditNameError("");
+                                            }}
+                                        />
+                                        {editNameError && <p id="edit-category-name-error" className="field-error" role="alert">{editNameError}</p>}
                                     </label>
                                     <label className="resource-field">
                                         <span>Description</span>
@@ -1690,7 +1905,7 @@ export function CategoryManager() {
                                     </label>
                                     <div className="resource-card-actions">
                                         <button className="resource-button primary" type="submit" disabled={busy}>Save</button>
-                                        <button className="resource-button secondary" type="button" onClick={() => setEditing(null)}>Cancel</button>
+                                        <button className="resource-button secondary" type="button" onClick={() => { setEditing(null); setEditNameError(""); }}>Cancel</button>
                                     </div>
                                 </form>
                             ) : (
@@ -1698,13 +1913,14 @@ export function CategoryManager() {
                                     <div>
                                         <strong>{category.name}</strong>
                                         <p>{category.description || "No description"} · {category.resource_count ?? 0} resource{category.resource_count === 1 ? "" : "s"}</p>
-                                        <Link to={`/resources?category=${category.id}`}>View associated resources</Link>
+                                        <Link to={`/resources?category=${category.id}`} aria-label={`View resources in ${category.name}`}>View associated resources</Link>
                                     </div>
                                     <div className="resource-card-actions">
                                         <button
                                             className="resource-button secondary"
                                             type="button"
-                                            onClick={() => setEditing({ ...category, image: null })}
+                                            aria-label={`Edit category ${category.name}`}
+                                            onClick={() => { setEditing({ ...category, image: null }); setEditNameError(""); }}
                                         >
                                             Edit
                                         </button>

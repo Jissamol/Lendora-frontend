@@ -89,9 +89,17 @@ a {
 }
 
 .login-btn {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    padding: 6px 4px;
     color: #33483d;
     font-size: 14px;
     font-weight: 650;
+}
+
+.login-btn:hover {
+    color: #176b43;
 }
 
 .signup-btn,
@@ -179,7 +187,7 @@ a {
 }
 
 .hero-badge > span {
-    color: #489357;
+    color: #286341;
 }
 
 .hero h1 {
@@ -192,13 +200,13 @@ a {
 }
 
 .hero h1 span {
-    color: #388452;
+    color: #2b6e42;
 }
 
 .hero-content > p {
     max-width: 530px;
     margin: 0;
-    color: #64746a;
+    color: #526359;
     font-size: 16px;
     line-height: 1.8;
 }
@@ -255,7 +263,7 @@ a {
 }
 
 .hero-stats span {
-    color: #718077;
+    color: #57685d;
     font-size: 12px;
 }
 
@@ -279,6 +287,35 @@ a {
     width: 100%;
     height: 100%;
     object-fit: cover;
+}
+
+.hero-video-toggle {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 6px 11px;
+    border: 1px solid rgb(255 255 255 / 32%);
+    border-radius: 999px;
+    background: rgb(17 43 29 / 82%);
+    color: #ffffff;
+    cursor: pointer;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    backdrop-filter: blur(10px);
+}
+
+.hero-video-toggle:hover {
+    background: rgb(17 43 29 / 92%);
+}
+
+.hero-video-toggle:focus-visible {
+    outline: 3px solid #ffffff;
+    outline-offset: 2px;
 }
 
 .media-label {
@@ -320,7 +357,7 @@ a {
 
 .media-label small {
     margin-top: 4px;
-    color: rgb(255 255 255 / 75%);
+    color: rgb(255 255 255 / 90%);
     font-size: 11px;
 }
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Activity, ArrowRight, CalendarDays, CircleCheck, Package, Users } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import api, { API_URL } from "../auth/api.js";
 import { LoadingState } from "../UI/Feedback.jsx";
 import "./CommunityDashboard.css";
@@ -38,7 +38,7 @@ function ActivityChart({ items }) {
 
     return (
         <div className="community-chart-scroll">
-            <div className="community-chart" role="img" aria-label="Monthly community activity">
+            <div className="community-chart" aria-hidden="true">
                 {items.map((item) => (
                     <div className="community-chart-month" key={item.month} title={item.month}>
                         <div className="community-chart-bars">
@@ -59,10 +59,17 @@ function ActivityChart({ items }) {
                     </div>
                 ))}
             </div>
-            <div className="community-chart-legend">
+            <ul className="sr-only" aria-label="Monthly community activity breakdown">
+                {items.map((item) => (
+                    <li key={item.month}>
+                        {item.month}: {item.listings || 0} listed, {item.completed_transactions || 0} completed borrowings, {item.resources_available_again || 0} available again
+                    </li>
+                ))}
+            </ul>
+            <div className="community-chart-legend" aria-hidden="true">
                 {series.map((entry) => (
                     <span key={entry.key}>
-                        <i className={entry.className} aria-hidden="true" />
+                        <i className={entry.className} />
                         {entry.label}
                     </span>
                 ))}
@@ -72,6 +79,7 @@ function ActivityChart({ items }) {
 }
 
 function CommunityDashboard() {
+    const { pathname } = useLocation();
     const [data, setData] = useState(null);
     const [error, setError] = useState("");
 
@@ -95,19 +103,20 @@ function CommunityDashboard() {
     const stats = data?.stats;
 
     return (
-        <main className="resource-page community-page">
+        <div className="resource-page community-page">
+            <a className="skip-link" href="#main-content">Skip to main content</a>
             <header className="resource-topbar">
-                <Link to="/" className="resource-brand">
+                <Link to="/" className="resource-brand" aria-label="Lendora home">
                     <span className="resource-brand-mark" aria-hidden="true">L</span>
                     Lendora
                 </Link>
                 <nav aria-label="Community navigation">
-                    <Link to="/resources">Browse resources</Link>
-                    <Link to="/">Home</Link>
+                    <Link to="/resources" aria-current={pathname === "/resources" ? "page" : undefined}>Browse resources</Link>
+                    <Link to="/" aria-current={pathname === "/" ? "page" : undefined}>Home</Link>
                 </nav>
             </header>
 
-            <div className="resource-content">
+            <main className="resource-content" id="main-content" tabIndex={-1}>
                 <div className="resource-page-heading community-heading">
                     <div>
                         <p className="resource-eyebrow">Together, we share</p>
@@ -301,8 +310,8 @@ function CommunityDashboard() {
                         </section>
                     </>
                 )}
-            </div>
-        </main>
+            </main>
+        </div>
     );
 }
 
