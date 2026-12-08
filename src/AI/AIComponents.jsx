@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Sparkles } from "lucide-react";
-import api, { API_URL } from "../auth/api.js";
+import api, { resolveMediaUrl } from "../auth/api.js";
 
 function getErrorMessage(error) {
     const data = error.response?.data;
@@ -213,9 +213,7 @@ export function AIBorrowingAssistant() {
                         <Link className="ai-result-link" to={`/resources/${resource.id}`} key={resource.id}>
                             {resource.images?.[0]?.image && (
                                 <img
-                                    src={resource.images[0].image.startsWith("http")
-                                        ? resource.images[0].image
-                                        : `${API_URL}${resource.images[0].image}`}
+                                    src={resolveMediaUrl(resource.images[0].image)}
                                     alt=""
                                     loading="lazy"
                                     decoding="async"

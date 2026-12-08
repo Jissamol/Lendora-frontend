@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, CalendarDays, Camera, MapPin, Pencil, UserRound } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import api, { API_URL } from "../auth/api.js";
+import api, { resolveMediaUrl } from "../auth/api.js";
 import { getErrorMessage } from "../auth/errors.js";
 import { ProfileReviewsSection } from "../Reviews/Reviews.jsx";
 import { LoadingState } from "../UI/Feedback.jsx";
@@ -25,8 +25,7 @@ function formatDate(value) {
 }
 
 function imageUrl(image) {
-    if (!image) return "";
-    return image.startsWith("http") ? image : `${API_URL}${image}`;
+    return resolveMediaUrl(image);
 }
 
 function ProfileAvatar({ profile, large = false }) {

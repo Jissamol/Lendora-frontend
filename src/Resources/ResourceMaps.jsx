@@ -1,7 +1,7 @@
 import { CircleMarker, MapContainer, Popup, TileLayer, useMapEvents } from "react-leaflet";
 import { Link } from "react-router-dom";
 import { MapPin } from "lucide-react";
-import { API_URL } from "../auth/api.js";
+import { resolveMediaUrl } from "../auth/api.js";
 import "leaflet/dist/leaflet.css";
 
 const AVAILABILITY_LABELS = {
@@ -15,7 +15,7 @@ function ResourceMapImage({ image, title }) {
     if (!image) {
         return <div className="resource-image-placeholder" aria-hidden="true">Community share</div>;
     }
-    const src = image.startsWith("http") ? image : `${API_URL}${image}`;
+    const src = resolveMediaUrl(image);
     return <img className="resource-image" src={src} alt={title} loading="lazy" decoding="async" />;
 }
 

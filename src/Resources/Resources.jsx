@@ -14,7 +14,7 @@ import {
     Search,
     Trash2,
 } from "lucide-react";
-import api, { API_URL } from "../auth/api.js";
+import api, { resolveMediaUrl } from "../auth/api.js";
 import { getErrorMessage } from "../auth/errors.js";
 import {
     AIBorrowingAssistant,
@@ -141,7 +141,7 @@ function ResourceImage({ image, title, className = "", decorative = false }) {
             </div>
         );
     }
-    const src = image.startsWith("http") ? image : `${API_URL}${image}`;
+    const src = resolveMediaUrl(image);
     return <img className={`resource-image ${className}`} src={src} alt={decorative ? "" : title} loading="lazy" decoding="async" />;
 }
 

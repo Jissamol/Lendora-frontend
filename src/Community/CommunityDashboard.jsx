@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Activity, ArrowRight, CalendarDays, CircleCheck, Package, Users } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
-import api, { API_URL } from "../auth/api.js";
+import api, { resolveMediaUrl } from "../auth/api.js";
 import { LoadingState } from "../UI/Feedback.jsx";
 import "./CommunityDashboard.css";
 
@@ -226,9 +226,7 @@ function CommunityDashboard() {
                                             >
                                                 {resource.image_url ? (
                                                     <img
-                                                        src={resource.image_url.startsWith("http")
-                                                            ? resource.image_url
-                                                            : `${API_URL}${resource.image_url}`}
+                                                        src={resolveMediaUrl(resource.image_url)}
                                                         alt=""
                                                         loading="lazy"
                                                         decoding="async"

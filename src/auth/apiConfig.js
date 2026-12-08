@@ -31,3 +31,9 @@ if (import.meta.env.PROD && (!configuredApiUrl || parsedApiUrl.protocol !== "htt
 }
 
 export const API_URL = parsedApiUrl.origin;
+
+export function resolveMediaUrl(url) {
+    if (!url) return "";
+    if (/^https?:\/\//i.test(url)) return url;
+    return `${API_URL}${url.startsWith("/") ? "" : "/"}${url}`;
+}

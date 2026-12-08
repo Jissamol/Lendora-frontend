@@ -159,6 +159,10 @@ export function SubmitReportPage() {
             setError("Choose no more than five evidence images.");
             return;
         }
+        if (selected.some((file) => !["image/jpeg", "image/png", "image/webp"].includes(file.type))) {
+            setError("Choose JPEG, PNG, or WebP evidence images.");
+            return;
+        }
         if (selected.some((file) => file.size > 5 * 1024 * 1024)) {
             setError("Each evidence image must be 5 MB or smaller.");
             return;
