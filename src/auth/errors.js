@@ -7,3 +7,15 @@ export function getErrorMessage(error, fallback = "Something went wrong. Please 
     }
     return error?.message || fallback;
 }
+
+export async function readJsonSafely(response) {
+    const contentType = response.headers.get("content-type") || "";
+    if (!contentType.includes("application/json")) {
+        return null;
+    }
+    try {
+        return await response.json();
+    } catch {
+        return null;
+    }
+}

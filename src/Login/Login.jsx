@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { PasswordField } from "./AuthFlows.jsx";
 import { API_URL } from "../auth/apiConfig.js";
+import { readJsonSafely } from "../auth/errors.js";
 import "./Login.css";
 
 function Login() {
@@ -38,10 +39,10 @@ function Login() {
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ username: trimmedEmail.toLowerCase(), password }),
             });
-            const data = await response.json();
+            const data = await readJsonSafely(response);
 
-            if (!response.ok) {
-                throw new Error(data.detail || "Unable to log in with those details.");
+            if (!response.ok || !data) {
+                throw new Error(data?.detail || "Unable to log in with those details.");
             }
 
             localStorage.setItem("accessToken", data.access_token);

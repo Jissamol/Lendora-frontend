@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { API_URL } from "../auth/api.js";
+import { readJsonSafely } from "../auth/errors.js";
 import "./Login.css";
 
 function getErrorMessage(data, fallback) {
@@ -19,9 +20,9 @@ async function postAuth(path, payload) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
     });
-    const data = await response.json();
+    const data = await readJsonSafely(response);
     if (!response.ok) throw new Error(getErrorMessage(data, "Unable to complete the request. Please try again."));
-    return data;
+    return data || {};
 }
 
 export function PasswordField({

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { PasswordField } from "./AuthFlows.jsx";
 import { API_URL } from "../auth/apiConfig.js";
+import { readJsonSafely } from "../auth/errors.js";
 import "./Login.css";
 
 function Signup() {
@@ -58,10 +59,12 @@ function Signup() {
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ name: name.trim(), email: trimmedEmail, role, password, confirm_password: confirmPassword }),
             });
-            const data = await response.json();
+            const data = await readJsonSafely(response);
 
             if (!response.ok) {
-                const firstError = Object.values(data).flat(Infinity).find((value) => typeof value === "string");
+                const firstError = data && typeof data === "object"
+                    ? Object.values(data).flat(Infinity).find((value) => typeof value === "string")
+                    : "";
                 throw new Error(firstError || "Unable to create your account.");
             }
 
