@@ -28,6 +28,18 @@
     letter-spacing: -0.8px;
 }
 
+.auth-logo .logo-mark {
+    width: 34px;
+    height: 34px;
+    display: grid;
+    place-items: center;
+    border-radius: 11px;
+    background: #176b43;
+    color: #ffffff;
+    font-size: 18px;
+    letter-spacing: 0;
+}
+
 .auth-eyebrow {
     margin: 0 0 8px;
     color: #2b6e42;

@@ -3,6 +3,7 @@ import { Activity, ArrowRight, CalendarDays, CircleCheck, Package, Users } from 
 import { Link, useLocation } from "react-router-dom";
 import api, { resolveMediaUrl } from "../auth/api.js";
 import { LoadingState } from "../UI/Feedback.jsx";
+import "../Resources/Resources.css";
 import "./CommunityDashboard.css";
 
 function formatDate(value) {

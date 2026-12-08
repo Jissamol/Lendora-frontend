@@ -1,6 +1,7 @@
 import { createPortal } from "react-dom";
 import { useCallback, useRef } from "react";
 import { useModalFocus } from "./useModalFocus.js";
+import "./Feedback.css";
 
 export function LoadingState({ label }) {
     return (
