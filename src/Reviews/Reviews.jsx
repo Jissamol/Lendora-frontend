@@ -31,6 +31,21 @@ export function RatingStars({ rating, interactive = false, onChange }) {
         );
     }
 
+    function handleStarKeyDown(event, value) {
+        let next = null;
+        if (event.key === "ArrowRight" || event.key === "ArrowUp") {
+            next = value < 5 ? value + 1 : 1;
+        } else if (event.key === "ArrowLeft" || event.key === "ArrowDown") {
+            next = value > 1 ? value - 1 : 5;
+        }
+        if (next !== null) {
+            event.preventDefault();
+            onChange(next);
+            const buttons = event.currentTarget.parentElement?.querySelectorAll("button");
+            buttons?.[next - 1]?.focus();
+        }
+    }
+
     return (
         <div className="review-star-picker" role="group" aria-label="Choose a rating">
             {[1, 2, 3, 4, 5].map((value) => (
@@ -41,6 +56,7 @@ export function RatingStars({ rating, interactive = false, onChange }) {
                     aria-label={`${value} star${value === 1 ? "" : "s"}`}
                     aria-pressed={rating === value}
                     onClick={() => onChange(value)}
+                    onKeyDown={(event) => handleStarKeyDown(event, value)}
                 >
                     <Star size={23} fill={value <= rating ? "currentColor" : "none"} aria-hidden="true" />
                 </button>
@@ -52,15 +68,22 @@ export function RatingStars({ rating, interactive = false, onChange }) {
 function ReviewReportForm({ reviewId, onCancel, onReported }) {
     const [reason, setReason] = useState("");
     const [details, setDetails] = useState("");
+    const [reasonError, setReasonError] = useState("");
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
 
     async function submitReport(event) {
         event.preventDefault();
-        setBusy(true);
         setError("");
+        if (!reason.trim()) {
+            setReasonError("Enter a reason for reporting this review.");
+            document.getElementById(`review-report-reason-${reviewId}`)?.focus();
+            return;
+        }
+        setReasonError("");
+        setBusy(true);
         try {
-            await api.post(`/api/user-reviews/${reviewId}/reports/`, { reason, details });
+            await api.post(`/api/user-reviews/${reviewId}/reports/`, { reason: reason.trim(), details });
             onReported();
         } catch (requestError) {
             setError(getErrorMessage(requestError));
@@ -70,16 +93,23 @@ function ReviewReportForm({ reviewId, onCancel, onReported }) {
     }
 
     return (
-        <form className="review-report-form" onSubmit={submitReport}>
+        <form className="review-report-form" onSubmit={submitReport} noValidate>
             {error && <p className="review-error" role="alert">{error}</p>}
-            <label>
+            <label htmlFor={`review-report-reason-${reviewId}`}>
                 Reason
                 <input
+                    id={`review-report-reason-${reviewId}`}
                     value={reason}
-                    onChange={(event) => setReason(event.target.value)}
+                    onChange={(event) => {
+                        setReason(event.target.value);
+                        if (reasonError) setReasonError("");
+                    }}
                     maxLength={160}
                     required
+                    aria-invalid={Boolean(reasonError) || undefined}
+                    aria-describedby={reasonError ? `review-report-reason-error-${reviewId}` : undefined}
                 />
+                {reasonError && <p id={`review-report-reason-error-${reviewId}`} className="field-error" role="alert">{reasonError}</p>}
             </label>
             <label>
                 Details <span>(optional)</span>
@@ -139,6 +169,7 @@ export function ReviewList({ reviews, allowReports = true }) {
                                 <button
                                     className="review-report-button"
                                     type="button"
+                                    aria-label={`Report review by ${review.reviewer_name}`}
                                     onClick={() => setReportingId(review.id)}
                                 >
                                     Report review
@@ -433,15 +464,18 @@ export function ResourceReviewsSection({ resourceId, isOwner = false }) {
 export function UserProfilePage() {
     const { id } = useParams();
     return (
-        <main className="user-profile-page">
+        <div className="user-profile-page">
+            <a className="skip-link" href="#main-content">Skip to main content</a>
             <header className="user-profile-topbar">
-                <Link to="/" className="resource-brand">
-                    <span className="resource-brand-mark">L</span>
+                <Link to="/" className="resource-brand" aria-label="Lendora home">
+                    <span className="resource-brand-mark" aria-hidden="true">L</span>
                     Lendora
                 </Link>
                 <Link className="review-profile-link" to="/resources">Browse resources</Link>
             </header>
-            <ProfileReviewsSection userId={id} />
-        </main>
+            <main id="main-content" tabIndex={-1}>
+                <ProfileReviewsSection userId={id} />
+            </main>
+        </div>
     );
 }

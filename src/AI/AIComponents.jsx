@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Sparkles } from "lucide-react";
-import api, { API_URL } from "../auth/api.js";
+import api, { resolveMediaUrl } from "../auth/api.js";
 
 function getErrorMessage(error) {
     const data = error.response?.data;
@@ -40,6 +40,8 @@ export function AIDescriptionGenerator({ title, categoryId, condition, onApply }
         }
     }
 
+    const needsTitleOrCategory = !title.trim() || !categoryId;
+
     return (
         <section className="ai-resource-panel" aria-label="AI description helper">
             <label className="resource-field">
@@ -56,11 +58,17 @@ export function AIDescriptionGenerator({ title, categoryId, condition, onApply }
                 className="resource-button secondary"
                 type="button"
                 onClick={generate}
-                disabled={busy || !title.trim() || !categoryId}
+                disabled={busy || needsTitleOrCategory}
+                aria-describedby={needsTitleOrCategory ? "ai-desc-requirement" : undefined}
             >
                 <Sparkles size={16} aria-hidden="true" />
                 {busy ? "Creating draft..." : "Suggest a description"}
             </button>
+            {needsTitleOrCategory && (
+                <p id="ai-desc-requirement" className="resource-filter-hint">
+                    Enter a resource title and choose a category first to generate a description draft.
+                </p>
+            )}
             {message && <p className="resource-filter-hint" role="status">{message}</p>}
             {error && <p className="resource-notice error" role="alert">{error}</p>}
             {draft && (
@@ -135,17 +143,24 @@ export function AIImageSuggestions({ image, onApply }) {
 
 export function AIBorrowingAssistant() {
     const [prompt, setPrompt] = useState("");
+    const [fieldError, setFieldError] = useState("");
     const [response, setResponse] = useState(null);
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
 
     async function ask(event) {
         event.preventDefault();
+        if (prompt.trim().length < 3) {
+            setFieldError("Enter at least 3 characters describing what you need.");
+            document.getElementById("ai-borrowing-prompt")?.focus();
+            return;
+        }
+        setFieldError("");
         setBusy(true);
         setError("");
         setResponse(null);
         try {
-            const { data } = await api.post("/api/ai/assistant/", { prompt });
+            const { data } = await api.post("/api/ai/assistant/", { prompt: prompt.trim() });
             setResponse(data);
         } catch (requestError) {
             setError(getErrorMessage(requestError));
@@ -164,18 +179,26 @@ export function AIBorrowingAssistant() {
                 </div>
                 <Sparkles size={23} aria-hidden="true" />
             </div>
-            <form className="ai-assistant-form" onSubmit={ask}>
-                <label className="sr-only" htmlFor="ai-borrowing-prompt">What are you looking to borrow?</label>
-                <input
-                    id="ai-borrowing-prompt"
-                    value={prompt}
-                    onChange={(event) => setPrompt(event.target.value)}
-                    minLength="3"
-                    maxLength="1000"
-                    placeholder="e.g. I need a laptop for learning Python for three days"
-                    required
-                />
-                <button className="resource-button primary" type="submit" disabled={busy || prompt.trim().length < 3}>
+            <form className="ai-assistant-form" onSubmit={ask} noValidate>
+                <div className="ai-assistant-input-wrap">
+                    <label className="sr-only" htmlFor="ai-borrowing-prompt">What are you looking to borrow?</label>
+                    <input
+                        id="ai-borrowing-prompt"
+                        value={prompt}
+                        onChange={(event) => {
+                            setPrompt(event.target.value);
+                            if (fieldError) setFieldError("");
+                        }}
+                        minLength="3"
+                        maxLength="1000"
+                        placeholder="e.g. I need a laptop for learning Python for three days"
+                        aria-invalid={Boolean(fieldError) || undefined}
+                        aria-describedby={fieldError ? "ai-borrowing-error" : undefined}
+                        required
+                    />
+                    {fieldError && <p id="ai-borrowing-error" className="field-error" role="alert">{fieldError}</p>}
+                </div>
+                <button className="resource-button primary" type="submit" disabled={busy}>
                     {busy ? "Searching..." : "Find resources"}
                 </button>
             </form>
@@ -190,9 +213,7 @@ export function AIBorrowingAssistant() {
                         <Link className="ai-result-link" to={`/resources/${resource.id}`} key={resource.id}>
                             {resource.images?.[0]?.image && (
                                 <img
-                                    src={resource.images[0].image.startsWith("http")
-                                        ? resource.images[0].image
-                                        : `${API_URL}${resource.images[0].image}`}
+                                    src={resolveMediaUrl(resource.images[0].image)}
                                     alt=""
                                     loading="lazy"
                                     decoding="async"

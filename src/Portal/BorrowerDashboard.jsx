@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { BorrowRequestsPanel } from "../Borrowing/Borrowing.jsx";
-import api from "../auth/api.js";
+import api, { resolveMediaUrl } from "../auth/api.js";
 import DashboardLayout from "./DashboardLayout.jsx";
 
 const NAV = [
@@ -225,7 +225,12 @@ function BorrowerDashboard({ user, onLogout }) {
                                         >
                                             <span className="borrower-resource-image">
                                                 {resource.image_url ? (
-                                                    <img src={resource.image_url} alt="" loading="lazy" decoding="async" />
+                                                    <img
+                                                        src={resolveMediaUrl(resource.image_url)}
+                                                        alt=""
+                                                        loading="lazy"
+                                                        decoding="async"
+                                                    />
                                                 ) : (
                                                     <PackagePlus size={30} aria-hidden="true" />
                                                 )}

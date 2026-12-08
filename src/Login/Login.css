@@ -28,9 +28,21 @@
     letter-spacing: -0.8px;
 }
 
+.auth-logo .logo-mark {
+    width: 34px;
+    height: 34px;
+    display: grid;
+    place-items: center;
+    border-radius: 11px;
+    background: #176b43;
+    color: #ffffff;
+    font-size: 18px;
+    letter-spacing: 0;
+}
+
 .auth-eyebrow {
     margin: 0 0 8px;
-    color: #388452;
+    color: #2b6e42;
     font-size: 12px;
     font-weight: 750;
     letter-spacing: 0.8px;
@@ -46,7 +58,7 @@
 
 .auth-description {
     margin: 10px 0 24px;
-    color: #64746a;
+    color: #55665c;
     font-size: 14px;
     line-height: 1.6;
 }
@@ -68,17 +80,17 @@
     width: 100%;
     min-height: 46px;
     padding: 11px 13px;
-    border: 1px solid #d5dfd6;
+    border: 1px solid #9db0a1;
     border-radius: 9px;
-    outline: none;
     background: #fff;
     color: #172b23;
     font: inherit;
 }
 
-.auth-form input:focus {
-    border-color: #388452;
-    box-shadow: 0 0 0 3px rgb(56 132 82 / 14%);
+.auth-form input:focus,
+.auth-form select:focus {
+    border-color: #176b43;
+    box-shadow: 0 0 0 3px rgb(23 107 67 / 16%);
 }
 
 .auth-password-field {
@@ -93,15 +105,15 @@
     position: absolute;
     top: 50%;
     right: 8px;
-    width: 34px;
-    height: 34px;
+    width: 36px;
+    height: 36px;
     display: grid;
     place-items: center;
     transform: translateY(-50%);
     border: 0;
     border-radius: 7px;
     background: transparent;
-    color: #64746a;
+    color: #55665c;
     cursor: pointer;
 }
 
@@ -148,7 +160,7 @@
 
 .auth-switch {
     margin: 24px 0 0;
-    color: #64746a;
+    color: #55665c;
     font-size: 13px;
     text-align: center;
 }
@@ -160,7 +172,7 @@
 
 .auth-admin-link {
     margin: 12px 0 0;
-    color: #64746a;
+    color: #55665c;
     font-size: 12px;
     text-align: center;
 }

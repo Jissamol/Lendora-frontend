@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
     Activity,
     ArrowRight,
@@ -15,6 +16,7 @@ import api from "../auth/api.js";
 import { getErrorMessage } from "../auth/errors.js";
 import { LoadingState } from "../UI/Feedback.jsx";
 import { useConfirmDialog } from "../UI/useConfirmDialog.jsx";
+import { useModalFocus } from "../UI/useModalFocus.js";
 import DashboardLayout, { EmptyState, StatusPill } from "./DashboardLayout.jsx";
 
 const AdminReviewReports = lazy(() => import("../Reviews/AdminReviewReports.jsx"));
@@ -117,22 +119,31 @@ function BarChart({ title, items, valueKey, nameKey = "month", emptyMessage = "N
             {items.length === 0 ? (
                 <EmptyState title="No analytics yet" detail={emptyMessage} />
             ) : (
-                <div className={`admin-chart-bars${items.length > 8 ? " monthly" : ""}`} role="img" aria-label={`${title} chart`}>
-                    {items.map((item, index) => {
-                        const value = Number(item[valueKey] || 0);
-                        const height = value ? Math.max(5, (value / maximum) * 100) : 2;
-                        const label = item[nameKey];
-                        return (
-                            <div className="admin-chart-column" key={`${label}-${index}`} title={`${label}: ${value}`}>
-                                <span className="admin-chart-value">{value}</span>
-                                <span className="admin-chart-track">
-                                    <span className="admin-chart-bar" style={{ height: `${height}%` }} />
-                                </span>
-                                <span className="admin-chart-label">{items.length > 8 ? label.slice(5) : label}</span>
-                            </div>
-                        );
-                    })}
-                </div>
+                <>
+                    <div className={`admin-chart-bars${items.length > 8 ? " monthly" : ""}`} aria-hidden="true">
+                        {items.map((item, index) => {
+                            const value = Number(item[valueKey] || 0);
+                            const height = value ? Math.max(5, (value / maximum) * 100) : 2;
+                            const label = item[nameKey];
+                            return (
+                                <div className="admin-chart-column" key={`${label}-${index}`} title={`${label}: ${value}`}>
+                                    <span className="admin-chart-value">{value}</span>
+                                    <span className="admin-chart-track">
+                                        <span className="admin-chart-bar" style={{ height: `${height}%` }} />
+                                    </span>
+                                    <span className="admin-chart-label">{items.length > 8 ? label.slice(5) : label}</span>
+                                </div>
+                            );
+                        })}
+                    </div>
+                    <ul className="sr-only" aria-label={`${title} data`}>
+                        {items.map((item, index) => (
+                            <li key={`${item[nameKey]}-${index}`}>
+                                {item[nameKey]}: {Number(item[valueKey] || 0)}
+                            </li>
+                        ))}
+                    </ul>
+                </>
             )}
         </section>
     );
@@ -170,10 +181,19 @@ function AdminDashboard({ user, onLogout }) {
     const [activityPage, setActivityPage] = useState(1);
     const [selectedUser, setSelectedUser] = useState(null);
     const [userDetailLoading, setUserDetailLoading] = useState(false);
-    const userDialogTrigger = useRef(null);
+    const userModalRef = useRef(null);
+    const userModalCloseRef = useRef(null);
     const [resolutions, setResolutions] = useState({});
+    const [disputeErrors, setDisputeErrors] = useState({});
     const [busyId, setBusyId] = useState(null);
     const [refresh, setRefresh] = useState(0);
+
+    const closeUserModal = useCallback(() => {
+        setSelectedUser(null);
+        setUserDetailLoading(false);
+    }, []);
+
+    useModalFocus(Boolean(selectedUser || userDetailLoading), userModalRef, closeUserModal, userModalCloseRef);
 
     const loadSection = useCallback(async () => {
         setLoading(true);
@@ -254,13 +274,6 @@ function AdminDashboard({ user, onLogout }) {
         void Promise.resolve().then(loadSection);
     }, [loadSection, refresh]);
 
-    useEffect(() => {
-        if (!selectedUser && !userDetailLoading && userDialogTrigger.current instanceof HTMLElement) {
-            userDialogTrigger.current.focus();
-            userDialogTrigger.current = null;
-        }
-    }, [selectedUser, userDetailLoading]);
-
     function changeSection(nextSection) {
         setNotice("");
         setError("");
@@ -268,7 +281,6 @@ function AdminDashboard({ user, onLogout }) {
     }
 
     async function viewUser(userId) {
-        userDialogTrigger.current = document.activeElement;
         setSelectedUser(null);
         setUserDetailLoading(true);
         setError("");
@@ -347,9 +359,14 @@ function AdminDashboard({ user, onLogout }) {
     async function updateDispute(dispute, nextStatus) {
         const resolution = (resolutions[dispute.id] ?? dispute.resolution ?? "").trim();
         if (nextStatus === "resolved" && !resolution) {
-            setError("Enter a resolution before marking a dispute resolved.");
+            setDisputeErrors((current) => ({
+                ...current,
+                [dispute.id]: "Enter a resolution note before marking this dispute resolved.",
+            }));
+            document.getElementById(`dispute-resolution-${dispute.id}`)?.focus();
             return;
         }
+        setDisputeErrors((current) => ({ ...current, [dispute.id]: "" }));
         setBusyId(dispute.id);
         setError("");
         try {
@@ -478,12 +495,20 @@ function AdminDashboard({ user, onLogout }) {
                                                 </div>
                                                 <div className="row-actions">
                                                     <StatusPill status={person.is_active ? "active" : "suspended"} />
-                                                    <button className="secondary-action" type="button" onClick={() => viewUser(person.id)}>Activity</button>
+                                                    <button
+                                                        className="secondary-action"
+                                                        type="button"
+                                                        aria-label={`View activity for ${person.name}`}
+                                                        onClick={() => viewUser(person.id)}
+                                                    >
+                                                        Activity
+                                                    </button>
                                                     {person.id !== user.id && (
                                                         <button
                                                             className={person.is_active ? "danger-action" : "primary-action"}
                                                             type="button"
                                                             disabled={busyId === person.id}
+                                                            aria-label={`${person.is_active ? "Suspend" : "Reactivate"} ${person.name}`}
                                                             onClick={() => updateUserStatus(person)}
                                                         >
                                                             {person.is_active ? "Suspend" : "Reactivate"}
@@ -572,8 +597,20 @@ function AdminDashboard({ user, onLogout }) {
                                                     <p className="record-note">Period: {item.start_date} – {item.expected_return_date}</p>
                                                 </div>
                                                 <div className="row-actions">
-                                                    <Link className="secondary-action" to={`/borrow-requests/${item.id}`}>View request</Link>
-                                                    <Link className="secondary-action" to={`/resources/${item.resource_id}`}>View resource</Link>
+                                                    <Link
+                                                        className="secondary-action"
+                                                        to={`/borrow-requests/${item.id}`}
+                                                        aria-label={`View request for ${item.resource_title}`}
+                                                    >
+                                                        View request
+                                                    </Link>
+                                                    <Link
+                                                        className="secondary-action"
+                                                        to={`/resources/${item.resource_id}`}
+                                                        aria-label={`View resource ${item.resource_title}`}
+                                                    >
+                                                        View resource
+                                                    </Link>
                                                 </div>
                                             </li>
                                         ))}
@@ -644,17 +681,46 @@ function AdminDashboard({ user, onLogout }) {
                                                     {report.details && <p className="record-note">{report.details}</p>}
                                                     {report.moderation_note && <p className="record-note">Admin note: {report.moderation_note}</p>}
                                                     {report.resource && (
-                                                        <Link to={`/resources/${report.resource.id}`}>View reported listing</Link>
+                                                        <Link
+                                                            to={`/resources/${report.resource.id}`}
+                                                            aria-label={`View reported listing ${report.resource_title || report.resource.title}`}
+                                                        >
+                                                            View reported listing
+                                                        </Link>
                                                     )}
                                                 </div>
                                                 <div className="row-actions">
                                                     {["open", "reviewed"].includes(report.status) && (
                                                         <>
                                                             {report.status === "open" && (
-                                                                <button className="secondary-action" type="button" disabled={busyId === report.id} onClick={() => updateReport(report, "reviewed")}>Mark reviewed</button>
+                                                                <button
+                                                                    className="secondary-action"
+                                                                    type="button"
+                                                                    disabled={busyId === report.id}
+                                                                    aria-label={`Mark listing report for ${report.resource_title || report.resource?.title || "listing"} as reviewed`}
+                                                                    onClick={() => updateReport(report, "reviewed")}
+                                                                >
+                                                                    Mark reviewed
+                                                                </button>
                                                             )}
-                                                            <button className="primary-action" type="button" disabled={busyId === report.id} onClick={() => updateReport(report, "resolved")}>Resolve report</button>
-                                                            <button className="danger-action" type="button" disabled={busyId === report.id} onClick={() => updateReport(report, "dismissed")}>Dismiss</button>
+                                                            <button
+                                                                className="primary-action"
+                                                                type="button"
+                                                                disabled={busyId === report.id}
+                                                                aria-label={`Resolve listing report for ${report.resource_title || report.resource?.title || "listing"}`}
+                                                                onClick={() => updateReport(report, "resolved")}
+                                                            >
+                                                                Resolve report
+                                                            </button>
+                                                            <button
+                                                                className="danger-action"
+                                                                type="button"
+                                                                disabled={busyId === report.id}
+                                                                aria-label={`Dismiss listing report for ${report.resource_title || report.resource?.title || "listing"}`}
+                                                                onClick={() => updateReport(report, "dismissed")}
+                                                            >
+                                                                Dismiss
+                                                            </button>
                                                         </>
                                                     )}
                                                 </div>
@@ -832,14 +898,27 @@ function AdminDashboard({ user, onLogout }) {
                                                     </p>
                                                     {dispute.resolution && <p className="record-note">Resolution: {dispute.resolution}</p>}
                                                     {!["resolved", "dismissed"].includes(dispute.status) && (
-                                                        <label className="admin-resolution-field">
+                                                        <label className="admin-resolution-field" htmlFor={`dispute-resolution-${dispute.id}`}>
                                                             <span>Resolution note (required to resolve)</span>
                                                             <textarea
+                                                                id={`dispute-resolution-${dispute.id}`}
                                                                 rows="2"
                                                                 maxLength="2000"
                                                                 value={resolutions[dispute.id] ?? dispute.resolution ?? ""}
-                                                                onChange={(event) => setResolutions((current) => ({ ...current, [dispute.id]: event.target.value }))}
+                                                                aria-invalid={Boolean(disputeErrors[dispute.id]) || undefined}
+                                                                aria-describedby={disputeErrors[dispute.id] ? `dispute-resolution-error-${dispute.id}` : undefined}
+                                                                onChange={(event) => {
+                                                                    setResolutions((current) => ({ ...current, [dispute.id]: event.target.value }));
+                                                                    if (disputeErrors[dispute.id]) {
+                                                                        setDisputeErrors((current) => ({ ...current, [dispute.id]: "" }));
+                                                                    }
+                                                                }}
                                                             />
+                                                            {disputeErrors[dispute.id] && (
+                                                                <p id={`dispute-resolution-error-${dispute.id}`} className="field-error" role="alert">
+                                                                    {disputeErrors[dispute.id]}
+                                                                </p>
+                                                            )}
                                                         </label>
                                                     )}
                                                 </div>
@@ -847,10 +926,34 @@ function AdminDashboard({ user, onLogout }) {
                                                     {!["resolved", "dismissed"].includes(dispute.status) && (
                                                         <>
                                                             {dispute.status === "open" && (
-                                                                <button className="secondary-action" type="button" disabled={busyId === dispute.id} onClick={() => updateDispute(dispute, "investigating")}>Investigate</button>
+                                                                <button
+                                                                    className="secondary-action"
+                                                                    type="button"
+                                                                    disabled={busyId === dispute.id}
+                                                                    aria-label={`Investigate dispute ${dispute.subject}`}
+                                                                    onClick={() => updateDispute(dispute, "investigating")}
+                                                                >
+                                                                    Investigate
+                                                                </button>
                                                             )}
-                                                            <button className="primary-action" type="button" disabled={busyId === dispute.id} onClick={() => updateDispute(dispute, "resolved")}>Resolve</button>
-                                                            <button className="danger-action" type="button" disabled={busyId === dispute.id} onClick={() => updateDispute(dispute, "dismissed")}>Dismiss</button>
+                                                            <button
+                                                                className="primary-action"
+                                                                type="button"
+                                                                disabled={busyId === dispute.id}
+                                                                aria-label={`Resolve dispute ${dispute.subject}`}
+                                                                onClick={() => updateDispute(dispute, "resolved")}
+                                                            >
+                                                                Resolve
+                                                            </button>
+                                                            <button
+                                                                className="danger-action"
+                                                                type="button"
+                                                                disabled={busyId === dispute.id}
+                                                                aria-label={`Dismiss dispute ${dispute.subject}`}
+                                                                onClick={() => updateDispute(dispute, "dismissed")}
+                                                            >
+                                                                Dismiss
+                                                            </button>
                                                         </>
                                                     )}
                                                 </div>
@@ -878,38 +981,33 @@ function AdminDashboard({ user, onLogout }) {
             )}
 
             {dialog}
-            {(selectedUser || userDetailLoading) && (
-                <div className="admin-modal-backdrop" role="presentation" onClick={() => { setSelectedUser(null); setUserDetailLoading(false); }}>
+            {(selectedUser || userDetailLoading) && createPortal(
+                <div
+                    className="admin-modal-backdrop"
+                    role="presentation"
+                    onMouseDown={(event) => {
+                        if (event.target === event.currentTarget) closeUserModal();
+                    }}
+                >
                     <section
+                        ref={userModalRef}
                         className="panel admin-user-modal"
                         role="dialog"
                         aria-modal="true"
                         aria-labelledby="admin-user-dialog-title"
-                        onClick={(event) => event.stopPropagation()}
-                        onKeyDown={(event) => {
-                            if (event.key === "Escape") {
-                                setSelectedUser(null);
-                                setUserDetailLoading(false);
-                                return;
-                            }
-                            if (event.key !== "Tab") return;
-                            const focusable = event.currentTarget.querySelectorAll(
-                                'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
-                            );
-                            const first = focusable[0];
-                            const last = focusable[focusable.length - 1];
-                            if (event.shiftKey && document.activeElement === first) {
-                                event.preventDefault();
-                                last.focus();
-                            } else if (!event.shiftKey && document.activeElement === last) {
-                                event.preventDefault();
-                                first.focus();
-                            }
-                        }}
+                        tabIndex={-1}
                     >
                         <div className="panel-heading">
                             <h2 id="admin-user-dialog-title">User activity</h2>
-                            <button className="text-button" type="button" autoFocus onClick={() => setSelectedUser(null)}>Close</button>
+                            <button
+                                ref={userModalCloseRef}
+                                className="text-button"
+                                type="button"
+                                aria-label="Close user activity dialog"
+                                onClick={closeUserModal}
+                            >
+                                Close
+                            </button>
                         </div>
                         {userDetailLoading ? (
                             <LoadingState label="Loading member activity…" />
@@ -942,7 +1040,8 @@ function AdminDashboard({ user, onLogout }) {
                             </>
                         )}
                     </section>
-                </div>
+                </div>,
+                document.body,
             )}
         </DashboardLayout>
     );

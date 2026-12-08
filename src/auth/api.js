@@ -1,8 +1,8 @@
 import axios from "axios";
 import { clearAuthTokens, getAccessToken, getRefreshToken, refreshAccessToken } from "./auth.js";
-import { API_URL } from "./apiConfig.js";
+import { API_URL, resolveMediaUrl } from "./apiConfig.js";
 
-export { API_URL };
+export { API_URL, resolveMediaUrl };
 
 const api = axios.create({
     baseURL: API_URL,

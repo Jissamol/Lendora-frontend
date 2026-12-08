@@ -101,17 +101,23 @@ function EvidenceGallery({ evidence }) {
 }
 
 function ReportShell({ children }) {
+    const { pathname } = useLocation();
     return (
-        <main className="report-page">
+        <div className="report-page">
+            <a className="skip-link" href="#main-content">Skip to main content</a>
             <header className="report-topbar">
-                <Link to="/" className="report-brand"><span>L</span>Lendora</Link>
+                <Link to="/" className="report-brand" aria-label="Lendora home">
+                    <span aria-hidden="true">L</span>Lendora
+                </Link>
                 <nav aria-label="Report navigation">
-                    <Link to="/resources">Browse resources</Link>
-                    <Link to="/my-reports">My reports</Link>
+                    <Link to="/resources" aria-current={pathname === "/resources" ? "page" : undefined}>Browse resources</Link>
+                    <Link to="/my-reports" aria-current={pathname === "/my-reports" ? "page" : undefined}>My reports</Link>
                 </nav>
             </header>
-            {children}
-        </main>
+            <main id="main-content" tabIndex={-1}>
+                {children}
+            </main>
+        </div>
     );
 }
 
@@ -135,6 +141,7 @@ export function SubmitReportPage() {
     const [previews, setPreviews] = useState([]);
     const previewUrls = useRef(new Set());
     const [busy, setBusy] = useState(false);
+    const [fieldErrors, setFieldErrors] = useState({});
     const [error, setError] = useState("");
     const [notice, setNotice] = useState("");
     const selectedCategory = useMemo(
@@ -150,6 +157,10 @@ export function SubmitReportPage() {
         const selected = Array.from(fileList || []);
         if (selected.length > 5) {
             setError("Choose no more than five evidence images.");
+            return;
+        }
+        if (selected.some((file) => !["image/jpeg", "image/png", "image/webp"].includes(file.type))) {
+            setError("Choose JPEG, PNG, or WebP evidence images.");
             return;
         }
         if (selected.some((file) => file.size > 5 * 1024 * 1024)) {
@@ -175,12 +186,38 @@ export function SubmitReportPage() {
 
     async function submit(event) {
         event.preventDefault();
-        setBusy(true);
         setError("");
         setNotice("");
+        const nextErrors = {};
+        if (categoryTarget === "resource" && !String(resourceId).trim()) {
+            nextErrors.resourceId = "Enter the resource ID you are reporting.";
+        }
+        if (categoryTarget === "user" && !String(reportedUserId).trim()) {
+            nextErrors.reportedUserId = "Enter the account ID you are reporting.";
+        }
+        if (categoryTarget === "transaction" && !String(borrowRequestId).trim()) {
+            nextErrors.borrowRequestId = "Enter the borrow request ID you are reporting.";
+        }
+        if (!description.trim()) {
+            nextErrors.description = "Describe the issue so we can review your report.";
+        }
+        if (Object.keys(nextErrors).length > 0) {
+            setFieldErrors(nextErrors);
+            const firstId = nextErrors.resourceId
+                ? "report-resource-id"
+                : nextErrors.reportedUserId
+                    ? "report-user-id"
+                    : nextErrors.borrowRequestId
+                        ? "report-borrow-id"
+                        : "report-description";
+            document.getElementById(firstId)?.focus();
+            return;
+        }
+        setFieldErrors({});
+        setBusy(true);
         const payload = new FormData();
         payload.append("category", category);
-        payload.append("description", description);
+        payload.append("description", description.trim());
         if (categoryTarget === "resource" && resourceId) payload.append("resource_id", resourceId);
         if (categoryTarget === "user" && reportedUserId) payload.append("reported_user_id", reportedUserId);
         if (categoryTarget === "transaction" && borrowRequestId) payload.append("borrow_request_id", borrowRequestId);
@@ -210,61 +247,97 @@ export function SubmitReportPage() {
                     <h1>Submit a report</h1>
                     <p>Reports are visible only to you and authorized community administrators.</p>
                 </header>
-                <form className="report-form" onSubmit={submit}>
+                <form className="report-form" onSubmit={submit} noValidate>
                     {error && <p className="report-message error" role="alert">{error}</p>}
                     {notice && <p className="report-message success" role="status">{notice}</p>}
-                    <label>
+                    <label htmlFor="report-category">
                         <span>What would you like to report?</span>
-                        <select value={category} onChange={(event) => setCategory(event.target.value)} required>
+                        <select
+                            id="report-category"
+                            value={category}
+                            onChange={(event) => {
+                                setCategory(event.target.value);
+                                setFieldErrors({});
+                            }}
+                            required
+                        >
                             {CATEGORIES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
                         </select>
                     </label>
                     {(categoryTarget === "resource" || (categoryTarget === "optional" && resourceId)) && (
-                        <label>
+                        <label htmlFor="report-resource-id">
                             <span>Resource ID</span>
                             <input
+                                id="report-resource-id"
                                 type="number"
                                 min="1"
                                 value={resourceId}
-                                onChange={(event) => setResourceId(event.target.value)}
+                                onChange={(event) => {
+                                    setResourceId(event.target.value);
+                                    if (fieldErrors.resourceId) setFieldErrors((prev) => ({ ...prev, resourceId: "" }));
+                                }}
                                 required={categoryTarget === "resource"}
+                                aria-invalid={Boolean(fieldErrors.resourceId) || undefined}
+                                aria-describedby={fieldErrors.resourceId ? "report-resource-id-error" : undefined}
                             />
+                            {fieldErrors.resourceId && <p id="report-resource-id-error" className="field-error" role="alert">{fieldErrors.resourceId}</p>}
                         </label>
                     )}
                     {(categoryTarget === "user" || (categoryTarget === "optional" && reportedUserId)) && (
-                        <label>
+                        <label htmlFor="report-user-id">
                             <span>Account ID</span>
                             <input
+                                id="report-user-id"
                                 type="number"
                                 min="1"
                                 value={reportedUserId}
-                                onChange={(event) => setReportedUserId(event.target.value)}
+                                onChange={(event) => {
+                                    setReportedUserId(event.target.value);
+                                    if (fieldErrors.reportedUserId) setFieldErrors((prev) => ({ ...prev, reportedUserId: "" }));
+                                }}
                                 required={categoryTarget === "user"}
+                                aria-invalid={Boolean(fieldErrors.reportedUserId) || undefined}
+                                aria-describedby={fieldErrors.reportedUserId ? "report-user-id-error" : undefined}
                             />
+                            {fieldErrors.reportedUserId && <p id="report-user-id-error" className="field-error" role="alert">{fieldErrors.reportedUserId}</p>}
                         </label>
                     )}
                     {(categoryTarget === "transaction" || (categoryTarget === "optional" && borrowRequestId)) && (
-                        <label>
+                        <label htmlFor="report-borrow-id">
                             <span>Borrow request ID</span>
                             <input
+                                id="report-borrow-id"
                                 type="number"
                                 min="1"
                                 value={borrowRequestId}
-                                onChange={(event) => setBorrowRequestId(event.target.value)}
+                                onChange={(event) => {
+                                    setBorrowRequestId(event.target.value);
+                                    if (fieldErrors.borrowRequestId) setFieldErrors((prev) => ({ ...prev, borrowRequestId: "" }));
+                                }}
                                 required={categoryTarget === "transaction"}
+                                aria-invalid={Boolean(fieldErrors.borrowRequestId) || undefined}
+                                aria-describedby={fieldErrors.borrowRequestId ? "report-borrow-id-error" : undefined}
                             />
+                            {fieldErrors.borrowRequestId && <p id="report-borrow-id-error" className="field-error" role="alert">{fieldErrors.borrowRequestId}</p>}
                         </label>
                     )}
-                    <label>
+                    <label htmlFor="report-description">
                         <span>Describe the issue</span>
                         <textarea
+                            id="report-description"
                             rows="6"
                             maxLength="1000"
                             value={description}
-                            onChange={(event) => setDescription(event.target.value)}
+                            onChange={(event) => {
+                                setDescription(event.target.value);
+                                if (fieldErrors.description) setFieldErrors((prev) => ({ ...prev, description: "" }));
+                            }}
                             placeholder="Include relevant details to help us review your report."
                             required
+                            aria-invalid={Boolean(fieldErrors.description) || undefined}
+                            aria-describedby={fieldErrors.description ? "report-description-error" : undefined}
                         />
+                        {fieldErrors.description && <p id="report-description-error" className="field-error" role="alert">{fieldErrors.description}</p>}
                     </label>
                     <label>
                         <span>Evidence images (optional, up to 5)</span>
@@ -282,6 +355,7 @@ export function SubmitReportPage() {
                                     <img src={url} alt={`Evidence preview ${index + 1}`} />
                                     <button
                                         type="button"
+                                        aria-label={`Remove evidence image ${index + 1}`}
                                         onClick={() => removeFile(index)}
                                     >
                                         Remove
@@ -365,7 +439,7 @@ export function MyReportsPage() {
                                         {STATUS_LABELS[report.status] || report.status}
                                     </span>
                                 </div>
-                                <time>{new Date(report.created_at).toLocaleString()}</time>
+                                <time dateTime={report.created_at}>{new Date(report.created_at).toLocaleString()}</time>
                                 {report.resource && <p>Resource: <Link to={`/resources/${report.resource.id}`}>{report.resource.title}</Link></p>}
                                 {report.reported_user && <p>Reported account: {report.reported_user.name}</p>}
                                 {report.borrow_request && <p>Borrowing: {report.borrow_request.resource_title}</p>}

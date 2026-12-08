@@ -146,10 +146,11 @@ export default function AdminReviewReports() {
                                 <blockquote className="admin-reported-review">
                                     {report.review.comment || "No written feedback."}
                                 </blockquote>
-                                <time>{new Date(report.created_at).toLocaleString()}</time>
+                                <time dateTime={report.created_at}>{new Date(report.created_at).toLocaleString()}</time>
                                 <Link
                                     className="review-profile-link"
                                     to={`/profiles/${report.review.reviewee_id}`}
+                                    aria-label={`View reviewed profile for ${report.review.reviewee_name}`}
                                 >
                                     View reviewed profile
                                 </Link>
@@ -159,6 +160,7 @@ export default function AdminReviewReports() {
                                     className="secondary-action"
                                     type="button"
                                     disabled={busyId === report.id}
+                                    aria-label={`${report.review_is_visible ? "Hide" : "Restore"} review by ${report.review.reviewer_name}`}
                                     onClick={() => moderateReview(report)}
                                 >
                                     {report.review_is_visible ? "Hide review" : "Restore review"}
@@ -167,6 +169,7 @@ export default function AdminReviewReports() {
                                     className="danger-action"
                                     type="button"
                                     disabled={busyId === report.id}
+                                    aria-label={`Remove review by ${report.review.reviewer_name}`}
                                     onClick={() => removeReview(report)}
                                 >
                                     Remove review
@@ -176,6 +179,7 @@ export default function AdminReviewReports() {
                                         className="primary-action"
                                         type="button"
                                         disabled={busyId === report.id}
+                                        aria-label={`Resolve report against ${report.review.reviewer_name}'s review`}
                                         onClick={() => updateReport(report, "resolved")}
                                     >
                                         Resolve report

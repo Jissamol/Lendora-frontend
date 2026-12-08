@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Bell, CheckCheck, Trash2 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import api from "../auth/api.js";
@@ -33,6 +33,30 @@ export function NotificationBell() {
     const [notifications, setNotifications] = useState([]);
     const [unreadCount, setUnreadCount] = useState(0);
     const [error, setError] = useState("");
+    const containerRef = useRef(null);
+    const buttonRef = useRef(null);
+
+    useEffect(() => {
+        if (!open) return undefined;
+        function handleKeyDown(event) {
+            if (event.key === "Escape") {
+                event.preventDefault();
+                setOpen(false);
+                buttonRef.current?.focus();
+            }
+        }
+        function handlePointerDown(event) {
+            if (containerRef.current && !containerRef.current.contains(event.target)) {
+                setOpen(false);
+            }
+        }
+        document.addEventListener("keydown", handleKeyDown);
+        document.addEventListener("mousedown", handlePointerDown);
+        return () => {
+            document.removeEventListener("keydown", handleKeyDown);
+            document.removeEventListener("mousedown", handlePointerDown);
+        };
+    }, [open]);
 
     const loadNotifications = useCallback(async () => {
         try {
@@ -75,12 +99,14 @@ export function NotificationBell() {
     }
 
     return (
-        <div className="notification-bell">
+        <div className="notification-bell" ref={containerRef}>
             <button
+                ref={buttonRef}
                 className="notification-bell-button"
                 type="button"
                 aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ""}`}
                 aria-expanded={open}
+                aria-controls={open ? "notification-popover" : undefined}
                 onClick={() => setOpen((value) => !value)}
             >
                 <Bell size={19} aria-hidden="true" />
@@ -91,7 +117,7 @@ export function NotificationBell() {
                 )}
             </button>
             {open && (
-                <section className="notification-popover" aria-label="Recent notifications">
+                <section id="notification-popover" className="notification-popover" aria-label="Recent notifications">
                     <div className="notification-popover-heading">
                         <strong>Notifications</strong>
                         <span>{unreadCount} unread</span>
@@ -208,7 +234,7 @@ export function NotificationsPage() {
     }
 
     return (
-        <main className="notifications-page">
+        <main className="notifications-page" id="main-content" tabIndex={-1}>
             <header className="notifications-page-header">
                 <div>
                     <p className="resource-eyebrow">Your activity</p>

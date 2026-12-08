@@ -26,7 +26,7 @@
 .community-empty {
     margin: 0;
     padding: 18px;
-    color: #64746a;
+    color: #55665c;
     line-height: 1.6;
 }
 
@@ -80,7 +80,7 @@
 }
 
 .community-stat-card small {
-    color: #718078;
+    color: #57685d;
     font-size: 12px;
 }
 
@@ -117,7 +117,7 @@
 .community-impact p {
     max-width: 850px;
     margin: 7px 0 0;
-    color: #64746a;
+    color: #55665c;
     font-size: 14px;
     line-height: 1.65;
 }
@@ -205,7 +205,7 @@
 }
 
 .community-chart-label {
-    color: #78867d;
+    color: #55665c;
     font-size: 11px;
 }
 
@@ -220,7 +220,7 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    color: #64746a;
+    color: #55665c;
     font-size: 11px;
 }
 
@@ -350,7 +350,7 @@
 
 .community-resource-copy small {
     margin-top: 3px;
-    color: #718078;
+    color: #57685d;
     font-size: 11px;
 }
 
@@ -398,7 +398,7 @@
 
 .community-feed time,
 .community-completions time {
-    color: #87938b;
+    color: #57685d;
     font-size: 11px;
 }
 
@@ -437,7 +437,7 @@
 }
 
 .community-completions li small {
-    color: #718078;
+    color: #57685d;
     font-size: 11px;
 }
 

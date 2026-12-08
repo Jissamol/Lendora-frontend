@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, CalendarDays, Camera, MapPin, Pencil, UserRound } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import api, { API_URL } from "../auth/api.js";
+import api, { resolveMediaUrl } from "../auth/api.js";
 import { getErrorMessage } from "../auth/errors.js";
 import { ProfileReviewsSection } from "../Reviews/Reviews.jsx";
 import { LoadingState } from "../UI/Feedback.jsx";
@@ -25,8 +25,7 @@ function formatDate(value) {
 }
 
 function imageUrl(image) {
-    if (!image) return "";
-    return image.startsWith("http") ? image : `${API_URL}${image}`;
+    return resolveMediaUrl(image);
 }
 
 function ProfileAvatar({ profile, large = false }) {
@@ -49,16 +48,19 @@ function ProfileAvatar({ profile, large = false }) {
 
 function ProfileTopbar({ backTo = "/resources", backLabel = "Browse resources" }) {
     return (
-        <header className="profile-topbar">
-            <Link to="/" className="profile-brand">
-                <span className="profile-brand-mark" aria-hidden="true">L</span>
-                Lendora
-            </Link>
-            <Link className="profile-back-link" to={backTo}>
-                <ArrowLeft size={16} aria-hidden="true" />
-                {backLabel}
-            </Link>
-        </header>
+        <>
+            <a className="skip-link" href="#main-content">Skip to main content</a>
+            <header className="profile-topbar">
+                <Link to="/" className="profile-brand" aria-label="Lendora home">
+                    <span className="profile-brand-mark" aria-hidden="true">L</span>
+                    Lendora
+                </Link>
+                <Link className="profile-back-link" to={backTo}>
+                    <ArrowLeft size={16} aria-hidden="true" />
+                    {backLabel}
+                </Link>
+            </header>
+        </>
     );
 }
 
@@ -96,7 +98,7 @@ function ProfilePage({ profile, own = false }) {
     return (
         <>
             <ProfileTopbar />
-            <div className="profile-content">
+            <main className="profile-content" id="main-content" tabIndex={-1}>
                 <section className="profile-hero">
                     <ProfileAvatar profile={profile} large />
                     <div className="profile-identity">
@@ -150,13 +152,13 @@ function ProfilePage({ profile, own = false }) {
                                 </div>
                             </div>
                             <div className="profile-stat-grid">
-                                <article><span>Resources listed</span><strong>{profile.listed_resources_count}</strong></article>
-                                <article><span>Requests received</span><strong>{activity.lending.request_count}</strong></article>
-                                <article><span>Active lending</span><strong>{activity.lending.active_count}</strong></article>
-                                <article><span>Completed lending</span><strong>{activity.lending.completed_count}</strong></article>
-                                <article><span>Requests made</span><strong>{activity.borrowing.request_count}</strong></article>
-                                <article><span>Active borrowing</span><strong>{activity.borrowing.active_count}</strong></article>
-                                <article><span>Completed borrowing</span><strong>{activity.borrowing.completed_count}</strong></article>
+                                <div><span>Resources listed</span><strong>{profile.listed_resources_count}</strong></div>
+                                <div><span>Requests received</span><strong>{activity.lending.request_count}</strong></div>
+                                <div><span>Active lending</span><strong>{activity.lending.active_count}</strong></div>
+                                <div><span>Completed lending</span><strong>{activity.lending.completed_count}</strong></div>
+                                <div><span>Requests made</span><strong>{activity.borrowing.request_count}</strong></div>
+                                <div><span>Active borrowing</span><strong>{activity.borrowing.active_count}</strong></div>
+                                <div><span>Completed borrowing</span><strong>{activity.borrowing.completed_count}</strong></div>
                             </div>
                         </section>
                     </>
@@ -176,7 +178,7 @@ function ProfilePage({ profile, own = false }) {
                     />
                 </section>
                 <ProfileReviewsSection userId={profile.id} />
-            </div>
+            </main>
         </>
     );
 }
@@ -200,12 +202,12 @@ export function MyProfilePage() {
     }, []);
 
     if (error) {
-        return <main className="profile-page"><ProfileTopbar /><p className="profile-message error" role="alert">{error}</p></main>;
+        return <div className="profile-page"><ProfileTopbar /><main id="main-content" tabIndex={-1}><p className="profile-message error" role="alert">{error}</p></main></div>;
     }
     if (!profile) {
-        return <main className="profile-page"><ProfileTopbar /><LoadingState label="Loading your profile…" /></main>;
+        return <div className="profile-page"><ProfileTopbar /><main id="main-content" tabIndex={-1}><LoadingState label="Loading your profile…" /></main></div>;
     }
-    return <main className="profile-page"><ProfilePage profile={profile} own /></main>;
+    return <div className="profile-page"><ProfilePage profile={profile} own /></div>;
 }
 
 export function EditProfilePage() {
@@ -219,6 +221,7 @@ export function EditProfilePage() {
     const previewObjectUrl = useRef("");
     const [loading, setLoading] = useState(true);
     const [busy, setBusy] = useState(false);
+    const [fieldErrors, setFieldErrors] = useState({});
     const [error, setError] = useState("");
     const [notice, setNotice] = useState("");
 
@@ -263,6 +266,7 @@ export function EditProfilePage() {
     function updateField(event) {
         const { name, value } = event.target;
         setForm((current) => ({ ...current, [name]: value }));
+        if (fieldErrors[name]) setFieldErrors((current) => ({ ...current, [name]: "" }));
         setNotice("");
     }
 
@@ -294,9 +298,25 @@ export function EditProfilePage() {
 
     async function submit(event) {
         event.preventDefault();
-        setBusy(true);
         setError("");
         setNotice("");
+        const nextErrors = {};
+        if (!form.full_name.trim()) nextErrors.full_name = "Enter your full name.";
+        const trimmedEmail = form.email.trim();
+        if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+            nextErrors.email = "Enter a valid email address.";
+        }
+        if (emailChanged && !currentPassword) {
+            nextErrors.current_password = "Enter your current password to change your email.";
+        }
+        if (Object.keys(nextErrors).length > 0) {
+            setFieldErrors(nextErrors);
+            const firstKey = ["full_name", "email", "current_password"].find((key) => nextErrors[key]);
+            if (firstKey) document.getElementById(`profile-field-${firstKey}`)?.focus();
+            return;
+        }
+        setFieldErrors({});
+        setBusy(true);
         const payload = new FormData();
         Object.entries(form).forEach(([key, value]) => payload.append(key, value));
         if (emailChanged) payload.append("current_password", currentPassword);
@@ -329,22 +349,22 @@ export function EditProfilePage() {
     }
 
     if (loading) {
-        return <main className="profile-page"><ProfileTopbar backTo="/my-profile" backLabel="My profile" /><LoadingState label="Loading your profile…" /></main>;
+        return <div className="profile-page"><ProfileTopbar backTo="/my-profile" backLabel="My profile" /><main id="main-content" tabIndex={-1}><LoadingState label="Loading your profile…" /></main></div>;
     }
     if (!profile) {
-        return <main className="profile-page"><ProfileTopbar backTo="/my-profile" backLabel="My profile" /><p className="profile-message error" role="alert">{error || "Unable to load your profile."}</p></main>;
+        return <div className="profile-page"><ProfileTopbar backTo="/my-profile" backLabel="My profile" /><main id="main-content" tabIndex={-1}><p className="profile-message error" role="alert">{error || "Unable to load your profile."}</p></main></div>;
     }
 
     return (
-        <main className="profile-page">
+        <div className="profile-page">
             <ProfileTopbar backTo="/my-profile" backLabel="My profile" />
-            <div className="profile-content edit-profile-content">
+            <main className="profile-content edit-profile-content" id="main-content" tabIndex={-1}>
                 <header className="profile-page-heading">
                     <p className="profile-eyebrow">Account settings</p>
                     <h1>Edit your profile</h1>
                     <p>Help neighbors know who they are sharing with. Your email, phone, and location stay private.</p>
                 </header>
-                <form className="profile-panel profile-form" onSubmit={submit}>
+                <form className="profile-panel profile-form" onSubmit={submit} noValidate>
                     {error && <p className="profile-message error" role="alert">{error}</p>}
                     {notice && <p className="profile-message success" role="status">{notice}</p>}
                     <div className="profile-picture-editor">
@@ -390,43 +410,73 @@ export function EditProfilePage() {
                     </div>
 
                     <div className="profile-form-grid">
-                        <label>
+                        <label htmlFor="profile-field-full_name">
                             Full name
-                            <input name="full_name" value={form.full_name} onChange={updateField} maxLength="150" autoComplete="name" required />
+                            <input
+                                id="profile-field-full_name"
+                                name="full_name"
+                                value={form.full_name}
+                                onChange={updateField}
+                                maxLength="150"
+                                autoComplete="name"
+                                required
+                                aria-invalid={Boolean(fieldErrors.full_name) || undefined}
+                                aria-describedby={fieldErrors.full_name ? "profile-error-full_name" : undefined}
+                            />
+                            {fieldErrors.full_name && <p id="profile-error-full_name" className="field-error" role="alert">{fieldErrors.full_name}</p>}
                         </label>
-                        <label>
+                        <label htmlFor="profile-field-email">
                             Email
-                            <input name="email" type="email" value={form.email} onChange={updateField} maxLength="150" autoComplete="email" required />
+                            <input
+                                id="profile-field-email"
+                                name="email"
+                                type="email"
+                                value={form.email}
+                                onChange={updateField}
+                                maxLength="150"
+                                autoComplete="email"
+                                required
+                                aria-invalid={Boolean(fieldErrors.email) || undefined}
+                                aria-describedby={fieldErrors.email ? "profile-error-email" : undefined}
+                            />
+                            {fieldErrors.email && <p id="profile-error-email" className="field-error" role="alert">{fieldErrors.email}</p>}
                         </label>
                         {emailChanged && (
-                            <label>
-                                Current password <span>Required to change email</span>
+                            <label htmlFor="profile-field-current_password">
+                                Current password <span id="profile-password-req">Required to change email</span>
                                 <input
+                                    id="profile-field-current_password"
                                     name="current_password"
                                     type="password"
                                     value={currentPassword}
-                                    onChange={(event) => setCurrentPassword(event.target.value)}
+                                    onChange={(event) => {
+                                        setCurrentPassword(event.target.value);
+                                        if (fieldErrors.current_password) setFieldErrors((prev) => ({ ...prev, current_password: "" }));
+                                    }}
                                     autoComplete="current-password"
                                     required
+                                    aria-invalid={Boolean(fieldErrors.current_password) || undefined}
+                                    aria-describedby={fieldErrors.current_password ? "profile-error-current_password profile-password-req" : "profile-password-req"}
                                 />
+                                {fieldErrors.current_password && <p id="profile-error-current_password" className="field-error" role="alert">{fieldErrors.current_password}</p>}
                             </label>
                         )}
-                        <label>
+                        <label htmlFor="profile-field-phone_number">
                             Phone number <span>Private</span>
-                            <input name="phone_number" type="tel" value={form.phone_number} onChange={updateField} maxLength="32" autoComplete="tel" />
+                            <input id="profile-field-phone_number" name="phone_number" type="tel" value={form.phone_number} onChange={updateField} maxLength="32" autoComplete="tel" />
                         </label>
-                        <label>
+                        <label htmlFor="profile-field-city">
                             City
-                            <input name="city" value={form.city} onChange={updateField} maxLength="100" autoComplete="address-level2" />
+                            <input id="profile-field-city" name="city" value={form.city} onChange={updateField} maxLength="100" autoComplete="address-level2" />
                         </label>
-                        <label className="profile-form-wide">
+                        <label className="profile-form-wide" htmlFor="profile-field-location">
                             Location <span>Private to your account</span>
-                            <input name="location" value={form.location} onChange={updateField} maxLength="180" autoComplete="street-address" />
+                            <input id="profile-field-location" name="location" value={form.location} onChange={updateField} maxLength="180" autoComplete="street-address" />
                         </label>
-                        <label className="profile-form-wide">
+                        <label className="profile-form-wide" htmlFor="profile-field-bio">
                             Short bio
-                            <textarea name="bio" value={form.bio} onChange={updateField} maxLength="500" rows="4" />
-                            <small>{form.bio.length}/500 characters</small>
+                            <textarea id="profile-field-bio" name="bio" value={form.bio} onChange={updateField} maxLength="500" rows="4" aria-describedby="profile-bio-count" />
+                            <small id="profile-bio-count">{form.bio.length}/500 characters</small>
                         </label>
                     </div>
                     <div className="profile-form-actions">
@@ -438,8 +488,8 @@ export function EditProfilePage() {
                         </button>
                     </div>
                 </form>
-            </div>
-        </main>
+            </main>
+        </div>
     );
 }
 
@@ -453,6 +503,7 @@ export function PublicUserProfilePage() {
             .then(({ data }) => {
                 if (current) {
                     setResult({ id, profile: data, error: "" });
+                    if (data?.full_name) document.title = `${data.full_name} — Lendora`;
                 }
             })
             .catch((requestError) => {
@@ -464,10 +515,10 @@ export function PublicUserProfilePage() {
     }, [id]);
 
     if (result.id !== id) {
-        return <main className="profile-page"><ProfileTopbar /><LoadingState label="Loading member profile…" /></main>;
+        return <div className="profile-page"><ProfileTopbar /><main id="main-content" tabIndex={-1}><LoadingState label="Loading member profile…" /></main></div>;
     }
     if (result.error || !result.profile) {
-        return <main className="profile-page"><ProfileTopbar /><p className="profile-message error" role="alert">{result.error || "This profile could not be found."}</p></main>;
+        return <div className="profile-page"><ProfileTopbar /><main id="main-content" tabIndex={-1}><p className="profile-message error" role="alert">{result.error || "This profile could not be found."}</p></main></div>;
     }
-    return <main className="profile-page"><ProfilePage profile={result.profile} /></main>;
+    return <div className="profile-page"><ProfilePage profile={result.profile} /></div>;
 }

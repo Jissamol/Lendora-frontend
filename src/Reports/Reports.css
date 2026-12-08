@@ -41,13 +41,23 @@
 }
 
 .report-topbar nav {
-    gap: 18px;
+    flex-wrap: wrap;
+    gap: 8px 18px;
+}
+
+.report-topbar nav a {
+    min-height: 40px;
 }
 
 .report-topbar nav a,
 .report-card a {
     color: #176b43;
     font-weight: 700;
+}
+
+.report-topbar nav a[aria-current="page"] {
+    text-decoration: underline;
+    text-underline-offset: 5px;
 }
 
 .report-content {
@@ -67,13 +77,13 @@
 }
 
 .report-heading > p:not(.report-eyebrow) {
-    color: #64746a;
+    color: #55665c;
     line-height: 1.65;
 }
 
 .report-eyebrow {
     margin: 0 0 8px;
-    color: #388452;
+    color: #2b6e42;
     font-size: 12px;
     font-weight: 800;
     letter-spacing: 1px;
@@ -109,7 +119,7 @@
     width: 100%;
     min-height: 44px;
     padding: 10px 12px;
-    border: 1px solid #d5e0d6;
+    border: 1px solid #9db0a1;
     border-radius: 10px;
     background: #fff;
     color: #173a2b;
@@ -203,7 +213,7 @@
     overflow: hidden;
     border-radius: 10px;
     background: #edf2ed;
-    color: #64746a;
+    color: #55665c;
     font-size: 11px;
 }
 
@@ -251,7 +261,7 @@
 
 .report-card time,
 .report-card > p {
-    color: #64746a;
+    color: #55665c;
     font-size: 14px;
 }
 
@@ -288,7 +298,7 @@
 }
 
 .report-empty {
-    color: #64746a;
+    color: #55665c;
 }
 
 .report-empty strong {
